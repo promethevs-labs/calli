@@ -12,6 +12,15 @@ extension KeychainStore: AISecretStore {}
 /// Holds provider API keys. Callers outside the AI clients only ever learn
 /// where a key comes from, never its value, and nothing here logs.
 struct AIKeyStore {
+    /// One read of a provider's key, keeping "nothing saved" apart from "the
+    /// Keychain could not be read".
+    private enum Lookup {
+        case saved(String)
+        case environment(String)
+        case none
+        case unreadable
+    }
+
     let secrets: AISecretStore
     let environment: [String: String]
 
@@ -21,15 +30,23 @@ struct AIKeyStore {
     }
 
     /// A saved key wins. The environment is used only when nothing is saved.
+    /// A Keychain that cannot be read is reported as such and never falls back
+    /// to the environment, which could be a different account.
     func source(for provider: AIProvider) -> AIKeySource {
-        if savedKey(for: provider) != nil { return .saved }
-        if environmentKey(for: provider) != nil { return .environment }
-        return .none
+        switch lookup(for: provider) {
+        case .saved: return .saved
+        case .environment: return .environment
+        case .none: return .none
+        case .unreadable: return .unreadable
+        }
     }
 
     /// For the AI clients only. Do not pass the result to views or logs.
     func key(for provider: AIProvider) -> String? {
-        savedKey(for: provider) ?? environmentKey(for: provider)
+        switch lookup(for: provider) {
+        case .saved(let key), .environment(let key): return key
+        case .none, .unreadable: return nil
+        }
     }
 
     func save(_ key: String, for provider: AIProvider) throws {
@@ -45,19 +62,20 @@ struct AIKeyStore {
         key.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func savedKey(for provider: AIProvider) -> String? {
-        guard let data = try? secrets.get(account: provider.keychainAccount),
-              let key = String(data: data, encoding: .utf8),
-              !key.isEmpty else {
-            return nil
+    private func lookup(for provider: AIProvider) -> Lookup {
+        do {
+            if let data = try secrets.get(account: provider.keychainAccount) {
+                guard let key = String(data: data, encoding: .utf8), !key.isEmpty else {
+                    return .unreadable
+                }
+                return .saved(key)
+            }
+        } catch {
+            return .unreadable
         }
-        return key
-    }
-
-    private func environmentKey(for provider: AIProvider) -> String? {
-        guard let key = environment[provider.environmentVariable].map(Self.normalized), !key.isEmpty else {
-            return nil
+        if let key = environment[provider.environmentVariable].map(Self.normalized), !key.isEmpty {
+            return .environment(key)
         }
-        return key
+        return .none
     }
 }

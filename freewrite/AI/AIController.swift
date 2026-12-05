@@ -112,21 +112,34 @@ final class AIController: ObservableObject {
         keyErrors[provider] = nil
     }
 
-    /// True when a provider has a key but no listed models yet, for example a
-    /// key from the environment that Settings has never tested.
+    /// True when a provider has a usable key but no listed models yet, for
+    /// example a key from the environment that Settings has never tested.
     var needsModelRefresh: Bool {
-        AIProvider.allCases.contains { source(for: $0) != .none && models(for: $0).isEmpty }
+        AIProvider.allCases.contains { source(for: $0).isUsable && models(for: $0).isEmpty }
     }
 
-    /// Refreshes the list for every provider that has a key. Failures keep the cached list.
-    func refreshModels() async {
+    /// Refreshes the list for every provider that has a key. Failures keep the
+    /// cached list; the first one is returned so a caller can show it.
+    @discardableResult
+    func refreshModels() async -> AIError? {
+        refreshKeySources()
+        var firstError: AIError?
         for provider in AIProvider.allCases {
             guard let key = keyStore.key(for: provider), let client = clients[provider] else { continue }
-            if let listed = try? await client.listModels(apiKey: key) {
+            do {
+                let listed = try await client.listModels(apiKey: key)
+                // The key may have been replaced or removed while this call was
+                // in flight. Its answer then describes the wrong account.
+                guard keyStore.key(for: provider) == key else { continue }
                 replaceModels(listed, for: provider)
+            } catch let error as AIError {
+                firstError = firstError ?? error
+            } catch {
+                firstError = firstError ?? .network
             }
         }
         reconcileModels()
+        return firstError
     }
 
     /// Claude defaults to Opus 5.5 when the account lists it. OpenAI's list is

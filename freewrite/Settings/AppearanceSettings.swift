@@ -293,6 +293,11 @@ enum FontCatalog {
         name == system.fontName || NSFont(name: name, size: 12) != nil
     }
 
+    /// The family a font belongs to, for showing which Random font is in use.
+    static func familyName(ofFontNamed name: String) -> String? {
+        NSFont(name: name, size: 12)?.familyName
+    }
+
     /// Picks a random installed family and its upright regular member.
     static func randomFont(
         families: [String] = NSFontManager.shared.availableFontFamilies,

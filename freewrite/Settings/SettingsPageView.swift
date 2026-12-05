@@ -95,7 +95,6 @@ struct SettingsPageView: View {
                     palette: palette,
                     choices: FontCatalog.choices(bureau: installedBureau),
                     selectedFont: selectedFont,
-                    randomFontName: "",
                     onSelect: { storedFont = $0.fontName },
                     onRandom: {
                         if let random = FontCatalog.randomFont() {

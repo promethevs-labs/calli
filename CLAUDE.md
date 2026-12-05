@@ -131,7 +131,9 @@ Mac, and only after the person picks "Chat here".
 - **Keys**: `AIKeyStore` keeps keys in the Keychain (`com.calli.secrets`, accounts
   `anthropic-api-key` and `openai-api-key`). A saved key wins; `ANTHROPIC_API_KEY`
   or `OPENAI_API_KEY` from the environment is used only when nothing is saved, and
-  Settings says so. Views only ever get an `AIKeySource`, never a key. Keys must
+  Settings says so. A Keychain read that fails is `AIKeySource.unreadable`, never
+  "nothing saved": chat stops with an error instead of falling back to an
+  environment key that may belong to another account. Views only ever get an `AIKeySource`, never a key. Keys must
   not appear in logs, request bodies or error text: authentication failures use a
   fixed message and other provider messages pass through `AIError.scrub`.
 - **Testing a key**: `AIController.testAndSave` makes one model-list call, saves
@@ -147,21 +149,29 @@ Mac, and only after the person picks "Chat here".
 - **Failures**: no automatic switch between providers. A failure before any text
   offers "Try again" and, when the other provider has a key, "Try with ..." A
   failure after text has arrived keeps the partial reply marked "Cut off" and only
-  offers "Try again", which starts a fresh reply.
+  offers "Try again", which starts a fresh reply on the same model
+  (`ChatViewModel.modelInUse`). A follow-up typed after a cut-off reply keeps that
+  reply as context. Reopening a chat that ended cut off or unanswered restores
+  "Try again".
 - **Sessions**: `ChatSessionStore` writes one JSON file per chat under
   `Freewrite/Chats/<entry name>/`. The entry loader only reads `.md` files in the
   Freewrite folder itself, so chats never show up as entries. Opening chat on an
   entry resumes its latest chat; "New chat" starts another and keeps the old file.
-  Deleting an entry deletes its chats. Entries with a chat get a mark in History.
+  Deleting an entry deletes its chats first and keeps the entry if that fails, so
+  it can be retried. Entries with a chat get a mark in History. A failed write
+  sets `hasUnsavedChanges`: the panel says so, the chat stays in memory, and the
+  next change retries the save.
 - **What is sent**: the existing reflection prompt for that provider, the entry
   text (or video transcript), then the conversation. The opening request is a
   hidden "kickoff" turn. Starting a chat keeps the browser chat's rules: not the
   welcome guide, and a text entry needs 350 characters.
 - **UI**: `ChatPanelView` sits to the right of the editor (History and chat are not
-  shown together). Its buttons follow the Bar setting like the bottom bar does.
+  shown together). Its buttons, including Close, Send and Stop, follow the Bar
+  setting like the bottom bar does.
   Chat menu rows use `NavStyle.menuStyle`: labels only in Text style, icon plus
-  label otherwise, because an icon-only menu is hard to read. `AIEnvironment.shared` holds the one `AIController` and
-  `ChatViewModel` used by the main window and the Settings page.
+  label otherwise, because an icon-only menu is hard to read. `AIEnvironment.shared` holds the one `AIController` used by
+  every window and the Settings page. Each writing window creates its own
+  `ChatViewModel` with `makeChat()`; never share one between windows.
 - **Tests** use an in-memory transport and secret store with dummy keys. Never add
   a test that calls URLSession or the Keychain, and never run a live provider call
   as part of routine tests.

@@ -94,12 +94,13 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingSettingsMenu = false
-    @ObservedObject private var aiEnvironment = AIEnvironment.shared
+    @ObservedObject private var aiController = AIEnvironment.shared.controller
+    /// This window's own chat, so two windows never share a conversation.
+    @StateObject private var chat = AIEnvironment.shared.makeChat()
     @AppStorage(SettingsKey.settingsTab) private var storedSettingsTab: String = SettingsTab.fallback.rawValue
     @Environment(\.openSettings) private var openSettings
     @State private var showingChatPanel = false
     @State private var isChatInputFocused = false
-    @State private var currentRandomFont: String = ""
     @State private var timeRemaining: Int = 900  // Changed to 900 seconds (15 minutes)
     @State private var timerIsRunning = false
     @State private var isHoveringTimer = false
@@ -941,7 +942,7 @@ struct ContentView: View {
     }
 
     private func openChat(for entry: HumanEntry) {
-        aiEnvironment.chat.open(
+        chat.open(
             entryFilename: entry.filename,
             prompt: { provider in provider == .anthropic ? claudePrompt : aiChatPrompt },
             entryText: { currentChatSourceText() }
@@ -949,7 +950,7 @@ struct ContentView: View {
     }
 
     private func closeChatPanel() {
-        aiEnvironment.chat.stop()
+        chat.stop()
         showingChatPanel = false
         isChatInputFocused = false
     }
@@ -959,7 +960,7 @@ struct ContentView: View {
     /// billed conversation nobody asked for.
     private func followSelectedEntryInChatPanel() {
         guard showingChatPanel else { return }
-        if let entry = selectedEntry, aiEnvironment.chat.entriesWithChats.contains(entry.filename) {
+        if let entry = selectedEntry, chat.entriesWithChats.contains(entry.filename) {
             openChat(for: entry)
         } else {
             closeChatPanel()
@@ -977,7 +978,6 @@ struct ContentView: View {
             palette: palette,
             fontChoices: fontChoices,
             selectedFont: selectedFont,
-            randomFontName: currentRandomFont,
             showsBackspace: currentVideoURL == nil,
             isFullscreen: isFullscreen,
             fontSize: Binding(get: { fontSize }, set: { fontSize = $0 }),
@@ -985,7 +985,6 @@ struct ContentView: View {
             backspaceDisabled: $backspaceDisabled,
             onSelectFont: { choice in
                 selectedFont = choice.fontName
-                currentRandomFont = ""
             },
             onRandomFont: selectRandomFont,
             onToggleFullscreen: {
@@ -1012,7 +1011,6 @@ struct ContentView: View {
     private func selectRandomFont() {
         guard let random = FontCatalog.randomFont(families: availableFonts) else { return }
         selectedFont = random.fontName
-        currentRandomFont = random.family
     }
 
     
@@ -1306,8 +1304,8 @@ struct ContentView: View {
 
                                     // In-app chat, once an API key is saved in Settings
                                     ChatHereMenuItem(
-                                        controller: aiEnvironment.controller,
-                                        chat: aiEnvironment.chat,
+                                        controller: aiController,
+                                        chat: chat,
                                         entryFilename: selectedEntry?.filename,
                                         canStart: canStartInAppChat,
                                         style: navStyle,
@@ -1648,7 +1646,7 @@ struct ContentView: View {
                                                 Text(entry.date)
                                                     .font(.system(size: 12))
                                                     .foregroundColor(.secondary)
-                                                ChatMark(chat: aiEnvironment.chat, entryFilename: entry.filename)
+                                                ChatMark(chat: chat, entryFilename: entry.filename)
                                             }
                                         }
                                     }
@@ -1689,8 +1687,8 @@ struct ContentView: View {
                 Divider()
 
                 ChatPanelView(
-                    chat: aiEnvironment.chat,
-                    controller: aiEnvironment.controller,
+                    chat: chat,
+                    controller: aiController,
                     palette: palette,
                     fontName: selectedFont,
                     navStyle: navStyle,
@@ -2064,9 +2062,14 @@ struct ContentView: View {
         let fileURL = documentsDirectory.appendingPathComponent(entry.filename)
 
         do {
+            // Chats go first. If they cannot be removed the entry stays, so
+            // deleting it again from History can finish the job.
+            guard chat.deleteChats(forEntry: entry.filename) else {
+                print("Error deleting chats for entry: \(entry.filename)")
+                return
+            }
             try fileManager.removeItem(at: fileURL)
             print("Successfully deleted file: \(entry.filename)")
-            aiEnvironment.chat.deleteChats(forEntry: entry.filename)
 
             // If this is a video entry, also delete the video file
             if let videoFilename = resolvedVideoFilename(for: entry) {

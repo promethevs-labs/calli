@@ -43,68 +43,77 @@ struct AISettingsSection: View {
         SettingsRow(label: label, color: secondary, labelWidth: labelWidth, content: content)
     }
 
-    @ViewBuilder
     private func keyControls(for provider: AIProvider) -> some View {
         let source = controller.source(for: provider)
-        if source == .none || replacing.contains(provider) {
-            keyEntry(for: provider, canCancel: source != .none)
-        } else {
-            HStack(spacing: 4) {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .medium))
-                Text(source == .saved ? "Key saved" : "Using \(provider.environmentVariable)")
-                    .font(.system(size: 12))
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                chip(source == .saved ? "Replace" : "Add key") {
-                    controller.clearError(for: provider)
-                    replacing.insert(provider)
-                }
-                if source == .saved {
-                    chip("Remove") {
-                        controller.removeKey(for: provider)
+        return VStack(alignment: .leading, spacing: 5) {
+            if source == .none || replacing.contains(provider) {
+                keyEntry(for: provider, canCancel: source != .none)
+            } else {
+                HStack(spacing: 4) {
+                    Image(systemName: source == .unreadable ? "exclamationmark.triangle" : "checkmark")
+                        .font(.system(size: 10, weight: .medium))
+                    Text(Self.statusText(for: source, provider: provider))
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    chip(source == .environment ? "Add key" : "Replace") {
+                        controller.clearError(for: provider)
+                        replacing.insert(provider)
+                    }
+                    if source != .environment {
+                        chip("Remove") {
+                            controller.removeKey(for: provider)
+                        }
                     }
                 }
+                .foregroundColor(primary)
+                .padding(.top, 4)
             }
-            .foregroundColor(primary)
-            .padding(.top, 4)
-        }
-    }
-
-    private func keyEntry(for provider: AIProvider, canCancel: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                SecureField("\(provider.label) API key", text: draftBinding(for: provider))
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .foregroundColor(primary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 4)
-                    .frame(maxWidth: 240)
-                    .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.gray.opacity(0.4), lineWidth: 0.5))
-                    .onSubmit { save(provider) }
-                    .disabled(controller.testing.contains(provider))
-
-                if controller.testing.contains(provider) {
-                    ProgressView()
-                        .controlSize(.small)
-                        .frame(width: 82)
-                } else {
-                    chip("Test and save", isSelected: true) {
-                        save(provider)
-                    }
-                }
-                if canCancel && !controller.testing.contains(provider) {
-                    chip("Cancel") {
-                        cancel(provider)
-                    }
-                }
-            }
+            // Shown under either state, so a failed Remove is not silent.
             if let error = controller.keyErrors[provider] {
                 Text(error)
                     .font(.system(size: 11))
                     .foregroundColor(.red)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    static func statusText(for source: AIKeySource, provider: AIProvider) -> String {
+        switch source {
+        case .saved: return "Key saved"
+        case .environment: return "Using \(provider.environmentVariable)"
+        case .unreadable: return "Saved key can't be read"
+        case .none: return ""
+        }
+    }
+
+    private func keyEntry(for provider: AIProvider, canCancel: Bool) -> some View {
+        HStack(spacing: 6) {
+            SecureField("\(provider.label) API key", text: draftBinding(for: provider))
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+                .foregroundColor(primary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .frame(maxWidth: 240)
+                .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.gray.opacity(0.4), lineWidth: 0.5))
+                .onSubmit { save(provider) }
+                .disabled(controller.testing.contains(provider))
+
+            if controller.testing.contains(provider) {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 82)
+            } else {
+                chip("Test and save", isSelected: true) {
+                    save(provider)
+                }
+            }
+            if canCancel && !controller.testing.contains(provider) {
+                chip("Cancel") {
+                    cancel(provider)
+                }
             }
         }
     }

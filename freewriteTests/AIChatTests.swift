@@ -8,8 +8,12 @@ private let dummyKey = "dummy-key-for-tests"
 private final class MemorySecrets: AISecretStore {
     var items: [String: Data] = [:]
     var failWrites = false
+    var failReads = false
 
-    func get(account: String) throws -> Data? { items[account] }
+    func get(account: String) throws -> Data? {
+        if failReads { throw CocoaError(.fileReadNoPermission) }
+        return items[account]
+    }
     func set(_ data: Data, account: String) throws {
         if failWrites { throw CocoaError(.fileWriteNoPermission) }
         items[account] = data
@@ -55,6 +59,8 @@ private final class FakeClient: AIChatClient {
     let provider: AIProvider
     var models: [AIModel] = []
     var listError: AIError?
+    /// Runs while a model-list call is "in flight", to stage races.
+    var onList: (() -> Void)?
     var steps: [Step] = []
     private(set) var requests: [AIChatRequest] = []
     private(set) var keysSeen: [String] = []
@@ -65,6 +71,7 @@ private final class FakeClient: AIChatClient {
 
     func listModels(apiKey: String) async throws -> [AIModel] {
         keysSeen.append(apiKey)
+        onList?()
         if let listError { throw listError }
         return models
     }
@@ -326,6 +333,27 @@ struct AIKeyStoreTests {
         try store.remove(for: .anthropic)
         #expect(store.source(for: .anthropic) == .environment)
     }
+
+    @Test func anUnreadableKeychainNeverFallsBackToTheEnvironment() throws {
+        let secrets = MemorySecrets()
+        let store = AIKeyStore(secrets: secrets, environment: ["ANTHROPIC_API_KEY": "env-key"])
+        try store.save(dummyKey, for: .anthropic)
+
+        // A locked Keychain is not the same as nothing saved: the environment
+        // key could belong to another account.
+        secrets.failReads = true
+        #expect(store.source(for: .anthropic) == .unreadable)
+        #expect(store.key(for: .anthropic) == nil)
+        #expect(!AIKeySource.unreadable.isUsable)
+
+        secrets.failReads = false
+        #expect(store.key(for: .anthropic) == dummyKey)
+
+        // Saved bytes that are not a key are also not "missing".
+        secrets.items["anthropic-api-key"] = Data()
+        #expect(store.source(for: .anthropic) == .unreadable)
+        #expect(store.key(for: .anthropic) == nil)
+    }
 }
 
 @MainActor
@@ -401,6 +429,31 @@ struct AIControllerTests {
         controller.removeKey(for: .openAI)
         #expect(controller.selectedModel == nil)
         #expect(!controller.hasAnyKey)
+    }
+
+    @Test func aRefreshThatFinishesAfterTheKeyChangedIsDiscarded() async {
+        let (controller, claude, _, secrets) = make()
+        claude.models = [opus]
+        await controller.testAndSave(key: dummyKey, for: .anthropic)
+
+        // While the refresh for the old key is in flight, the key is replaced.
+        let stale = AIModel(provider: .anthropic, modelID: "old-account-model", name: "Old", maxOutputTokens: nil)
+        claude.models = [stale]
+        claude.onList = { secrets.items["anthropic-api-key"] = Data("replacement-dummy".utf8) }
+        let error = await controller.refreshModels()
+
+        #expect(error == nil)
+        #expect(controller.models == [opus])
+        #expect(controller.selectedModel == opus)
+    }
+
+    @Test func refreshReportsTheFirstFailureAndKeepsTheCachedList() async {
+        let (controller, claude, _, _) = make()
+        claude.models = [opus]
+        await controller.testAndSave(key: dummyKey, for: .anthropic)
+        claude.listError = .rateLimited(.anthropic)
+        #expect(await controller.refreshModels() == .rateLimited(.anthropic))
+        #expect(controller.models == [opus])
     }
 }
 
@@ -625,7 +678,7 @@ struct ChatViewModelTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
         #expect(rig.store.latest(forEntry: entry)?.id == rig.chat.session?.id)
 
-        rig.chat.deleteChats(forEntry: entry)
+        #expect(rig.chat.deleteChats(forEntry: entry))
         #expect(rig.chat.session == nil)
         #expect(rig.chat.entriesWithChats.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: folder.path))
@@ -637,8 +690,144 @@ struct ChatViewModelTests {
         open(rig)
         await rig.chat.waitForReply()
         #expect(!rig.chat.isResponding)
-        #expect(rig.chat.failure == ChatViewModel.Failure(message: "Pick a model in Settings first.", canRetry: false, alternate: nil))
+        #expect(rig.chat.failure == ChatViewModel.Failure(message: "Add an API key in Settings first.", canRetry: false, alternate: nil))
         #expect(rig.claude.requests.isEmpty)
+    }
+
+    @Test func aFollowUpAfterACutOffReplyKeepsThatReply() async {
+        let rig = await make()
+        rig.claude.steps = [.failing(after: [.text("half a thou")], .network), .events([.text("...ght, finished"), .finished(.complete)])]
+        open(rig)
+        await rig.chat.waitForReply()
+
+        rig.chat.send("continue from there")
+        await rig.chat.waitForReply()
+        // The partial reply is still context for the follow-up, and still saved.
+        #expect(rig.claude.requests.last?.messages == [
+            AIChatMessage(role: .user, text: ChatViewModel.kickoffText),
+            AIChatMessage(role: .assistant, text: "half a thou"),
+            AIChatMessage(role: .user, text: "continue from there"),
+        ])
+        #expect(rig.store.latest(forEntry: entry)?.visibleTurns.map(\.text) == ["half a thou", "continue from there", "...ght, finished"])
+        #expect(rig.chat.failure == nil)
+    }
+
+    @Test func retryStaysOnTheProviderThePersonSwitchedTo() async {
+        let rig = await make(withOpenAI: true)
+        rig.claude.steps = [.failing(after: [], .overloaded(.anthropic))]
+        open(rig)
+        await rig.chat.waitForReply()
+        #expect(rig.chat.modelInUse == opus)
+
+        // "Try with OpenAI" starts a reply that is then cut off.
+        rig.openAI.steps = [.failing(after: [.text("partly")], .network), .events([.text("whole"), .finished(.complete)])]
+        rig.chat.retry(using: gpt)
+        await rig.chat.waitForReply()
+        #expect(rig.chat.modelInUse == gpt)
+        #expect(rig.chat.failure?.alternate == nil)
+
+        // "Try again" must not move the reply back to Claude on its own.
+        rig.chat.retry()
+        await rig.chat.waitForReply()
+        #expect(rig.claude.requests.count == 1)
+        #expect(rig.openAI.requests.count == 2)
+        #expect(rig.chat.modelInUse == gpt)
+        #expect(rig.chat.session?.visibleTurns.map(\.text) == ["whole"])
+        #expect(rig.chat.session?.visibleTurns.first?.model == "gpt-test")
+    }
+
+    @Test func reopeningAnUnfinishedChatBringsBackTryAgain() async {
+        let rig = await make()
+        rig.claude.steps = [.failing(after: [.text("half")], .network)]
+        open(rig)
+        await rig.chat.waitForReply()
+
+        let reopened = ChatViewModel(controller: rig.controller, store: rig.store)
+        reopened.open(entryFilename: entry, prompt: { _ in "p" }, entryText: { "e" })
+        #expect(reopened.session?.visibleTurns.first?.note == .cutOff)
+        #expect(reopened.failure == ChatViewModel.Failure(message: "The reply was cut off.", canRetry: true, alternate: nil))
+
+        rig.claude.steps = [.events([.text("whole"), .finished(.complete)])]
+        reopened.retry()
+        await reopened.waitForReply()
+        #expect(reopened.session?.visibleTurns.map(\.text) == ["whole"])
+        #expect(reopened.failure == nil)
+
+        // A question that never got an answer also keeps its retry.
+        rig.claude.steps = [.failing(after: [], .overloaded(.anthropic))]
+        reopened.send("and then?")
+        await reopened.waitForReply()
+        let again = ChatViewModel(controller: rig.controller, store: rig.store)
+        again.open(entryFilename: entry, prompt: { _ in "p" }, entryText: { "e" })
+        #expect(again.failure == ChatViewModel.Failure(message: "This message has no reply yet.", canRetry: true, alternate: nil))
+    }
+
+    @Test func aFailedSaveIsShownKeptInMemoryAndRetried() async throws {
+        let rig = await make()
+        // A plain file where the Chats folder should be makes every write fail.
+        try Data().write(to: rig.store.directory)
+        rig.claude.steps = [.events([.text("first"), .finished(.complete)]), .events([.text("second"), .finished(.complete)])]
+        open(rig)
+        await rig.chat.waitForReply()
+
+        #expect(rig.chat.hasUnsavedChanges)
+        #expect(rig.chat.entriesWithChats.isEmpty)
+        #expect(rig.store.latest(forEntry: entry) == nil)
+
+        // Reopening the panel keeps the unsaved chat instead of starting over.
+        open(rig)
+        #expect(!rig.chat.isResponding)
+        #expect(rig.claude.requests.count == 1)
+        #expect(rig.chat.session?.visibleTurns.map(\.text) == ["first"])
+
+        // Once the disk works again, the next change saves everything.
+        try FileManager.default.removeItem(at: rig.store.directory)
+        rig.chat.send("more")
+        await rig.chat.waitForReply()
+        #expect(!rig.chat.hasUnsavedChanges)
+        #expect(rig.chat.entriesWithChats == [entry])
+        #expect(rig.store.latest(forEntry: entry)?.visibleTurns.map(\.text) == ["first", "more", "second"])
+    }
+
+    @Test func aFailedModelListShowsTheRealErrorWithRetry() async {
+        let claude = FakeClient(provider: .anthropic)
+        claude.listError = .network
+        let controller = AIController(
+            keyStore: AIKeyStore(secrets: MemorySecrets(), environment: ["ANTHROPIC_API_KEY": dummyKey]),
+            clients: [claude, FakeClient(provider: .openAI)],
+            defaults: makeDefaults()
+        )
+        let chat = ChatViewModel(controller: controller, store: ChatSessionStore(entriesDirectory: makeTempDirectory()))
+        chat.open(entryFilename: entry, prompt: { _ in "p" }, entryText: { "e" })
+        await chat.waitForReply()
+        #expect(chat.failure == ChatViewModel.Failure(message: AIError.network.userMessage, canRetry: true, alternate: nil))
+
+        claude.listError = nil
+        claude.models = [opus]
+        claude.steps = [.events([.text("hello"), .finished(.complete)])]
+        chat.retry()
+        await chat.waitForReply()
+        #expect(chat.failure == nil)
+        #expect(chat.session?.visibleTurns.map(\.text) == ["hello"])
+    }
+
+    @Test func anUnreadableKeyStopsTheReplyWithoutUsingAnotherKey() async {
+        let secrets = MemorySecrets()
+        let claude = FakeClient(provider: .anthropic)
+        claude.models = [opus]
+        let controller = AIController(
+            keyStore: AIKeyStore(secrets: secrets, environment: ["ANTHROPIC_API_KEY": "env-key"]),
+            clients: [claude, FakeClient(provider: .openAI)],
+            defaults: makeDefaults()
+        )
+        await controller.testAndSave(key: dummyKey, for: .anthropic)
+        secrets.failReads = true
+
+        let chat = ChatViewModel(controller: controller, store: ChatSessionStore(entriesDirectory: makeTempDirectory()))
+        chat.open(entryFilename: entry, prompt: { _ in "p" }, entryText: { "e" })
+        await chat.waitForReply()
+        #expect(claude.requests.isEmpty)
+        #expect(chat.failure == ChatViewModel.Failure(message: AIError.unreadableKey(.anthropic).userMessage, canRetry: true, alternate: nil))
     }
 
     @Test func aKeyWithNoModelListYetFetchesOneBeforeTheFirstReply() async {

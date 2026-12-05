@@ -61,8 +61,6 @@ struct SettingsMenuView: View {
     let palette: ThemePalette
     let fontChoices: [FontChoice]
     let selectedFont: String
-    /// Family name of the font the Random option last picked, if any.
-    let randomFontName: String
     let showsBackspace: Bool
     let isFullscreen: Bool
 
@@ -86,7 +84,6 @@ struct SettingsMenuView: View {
                     palette: palette,
                     choices: fontChoices,
                     selectedFont: selectedFont,
-                    randomFontName: randomFontName,
                     onSelect: onSelectFont,
                     onRandom: onRandomFont
                 )
@@ -182,7 +179,6 @@ struct FontPicker: View {
     let palette: ThemePalette
     let choices: [FontChoice]
     let selectedFont: String
-    let randomFontName: String
     let onSelect: (FontChoice) -> Void
     let onRandom: () -> Void
 
@@ -205,7 +201,8 @@ struct FontPicker: View {
                 }
             }
             if isRandomSelected {
-                Text(randomFontName.isEmpty ? selectedFont : randomFontName)
+                // Read from the font in use, so this is right wherever it was picked.
+                Text(FontCatalog.familyName(ofFontNamed: selectedFont) ?? selectedFont)
                     .font(.system(size: 11))
                     .foregroundColor(palette.text.color.opacity(0.62))
                     .lineLimit(1)

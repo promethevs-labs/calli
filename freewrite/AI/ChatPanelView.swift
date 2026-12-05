@@ -1,17 +1,20 @@
 import SwiftUI
 
-/// Creates the AI objects once for the window and keeps them together.
+/// The AI objects every window shares: keys, the model list and the chosen
+/// model. Each writing window makes its own `ChatViewModel` with `makeChat()`,
+/// so two windows never write into each other's conversation.
 @MainActor
-final class AIEnvironment: ObservableObject {
-    /// One set of AI objects for the main window and the Settings page.
+final class AIEnvironment {
     static let shared = AIEnvironment()
 
     let controller: AIController
-    let chat: ChatViewModel
 
     init() {
         controller = AIController.live()
-        chat = ChatViewModel(
+    }
+
+    func makeChat() -> ChatViewModel {
+        ChatViewModel(
             controller: controller,
             store: ChatSessionStore(entriesDirectory: StorageLocation.entriesDirectory())
         )
@@ -32,7 +35,9 @@ struct ChatPanelView: View {
     let onInputFocusChange: (Bool) -> Void
 
     @State private var draft = ""
-    @State private var isHoveringSend = false
+    /// Whether the end of the transcript is on screen. New text only pulls the
+    /// view down while it is, so reading back through the chat is left alone.
+    @State private var isAtBottom = true
     @FocusState private var inputFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -63,7 +68,7 @@ struct ChatPanelView: View {
                     .foregroundColor(primary)
                     .help(navStyle.showsTitle ? "" : "Chat about this entry")
                     .accessibilityLabel("Chat about this entry")
-                if let model = controller.selectedModel {
+                if let model = chat.modelInUse ?? controller.selectedModel {
                     Text(model.name)
                         .font(.system(size: 11))
                         .foregroundColor(secondary)
@@ -75,7 +80,7 @@ struct ChatPanelView: View {
                 chat.newChat()
             }
             .disabled(chat.session?.visibleTurns.isEmpty ?? true)
-            PanelIconButton(icon: "xmark", label: "Close chat", color: secondary, hoverColor: primary, action: onClose)
+            PanelTextButton(icon: "xmark", title: "Close", style: navStyle, color: secondary, hoverColor: primary, action: onClose)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -84,7 +89,8 @@ struct ChatPanelView: View {
     private var transcript: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                // Lazy, so the marker at the end reports whether it is on screen.
+                LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(chat.session?.visibleTurns ?? []) { turn in
                         turnView(turn)
                     }
@@ -98,22 +104,40 @@ struct ChatPanelView: View {
                     if let failure = chat.failure {
                         failureView(failure)
                     }
+                    if chat.hasUnsavedChanges {
+                        Text("Couldn't save this chat to disk. Calli will try again with the next message.")
+                            .font(.system(size: 11))
+                            .foregroundColor(secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Color.clear
                         .frame(height: 1)
                         .id("bottom")
+                        .onAppear { isAtBottom = true }
+                        .onDisappear { isAtBottom = false }
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.never)
             .onChange(of: chat.streamingText) { _, _ in
-                proxy.scrollTo("bottom", anchor: .bottom)
+                if isAtBottom {
+                    proxy.scrollTo("bottom", anchor: .bottom)
+                }
             }
             .onChange(of: chat.session?.turns.count) { _, _ in
-                scrollToBottom(proxy)
+                // A new turn of the person's own always comes into view.
+                if isAtBottom || chat.session?.turns.last?.role == .user {
+                    scrollToBottom(proxy)
+                }
             }
             .onChange(of: chat.failure) { _, _ in
-                scrollToBottom(proxy)
+                if isAtBottom {
+                    scrollToBottom(proxy)
+                }
+            }
+            .onChange(of: chat.session?.id) { _, _ in
+                proxy.scrollTo("bottom", anchor: .bottom)
             }
             .onAppear {
                 proxy.scrollTo("bottom", anchor: .bottom)
@@ -205,11 +229,11 @@ struct ChatPanelView: View {
                 .onSubmit(sendDraft)
 
             if chat.isResponding {
-                PanelIconButton(icon: "stop.fill", label: "Stop", color: secondary, hoverColor: primary) {
+                PanelTextButton(icon: "stop.fill", title: "Stop", style: navStyle, color: secondary, hoverColor: primary) {
                     chat.stop()
                 }
             } else {
-                PanelIconButton(icon: "arrow.up", label: "Send", color: secondary, hoverColor: primary, action: sendDraft)
+                PanelTextButton(icon: "arrow.up", title: "Send", style: navStyle, color: secondary, hoverColor: primary, action: sendDraft)
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
@@ -291,38 +315,6 @@ struct PanelTextButton: View {
         .buttonStyle(.plain)
         .help(style.showsTitle ? "" : title)
         .accessibilityLabel(title)
-        .onHover { hovering in
-            isHovering = hovering
-            if hovering {
-                NSCursor.pointingHand.push()
-            } else {
-                NSCursor.pop()
-            }
-        }
-    }
-}
-
-struct PanelIconButton: View {
-    let icon: String
-    let label: String
-    let color: Color
-    let hoverColor: Color
-    let action: () -> Void
-    @State private var isHovering = false
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 12))
-                .foregroundColor(isHovering && isEnabled ? hoverColor : color)
-                .opacity(isEnabled ? 1 : 0.45)
-                .frame(width: 20, height: 20)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
         .onHover { hovering in
             isHovering = hovering
             if hovering {

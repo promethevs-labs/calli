@@ -54,6 +54,11 @@ enum AIKeySource: Equatable {
     case saved
     case environment
     case none
+    /// Something is saved but the Keychain would not hand it over.
+    case unreadable
+
+    /// A key that can actually be used for a request.
+    var isUsable: Bool { self == .saved || self == .environment }
 }
 
 struct AIChatMessage: Codable, Equatable {
@@ -88,6 +93,7 @@ enum AIStreamEvent: Equatable {
 /// Failures shown to the person. Messages never contain a key.
 enum AIError: Error, Equatable {
     case missingKey(AIProvider)
+    case unreadableKey(AIProvider)
     case invalidKey(AIProvider)
     case rateLimited(AIProvider)
     case overloaded(AIProvider)
@@ -100,7 +106,7 @@ enum AIError: Error, Equatable {
         switch self {
         case .rateLimited, .overloaded, .network: return true
         case .api(_, let status, _): return status >= 500
-        case .missingKey, .invalidKey, .invalidResponse: return false
+        case .missingKey, .unreadableKey, .invalidKey, .invalidResponse: return false
         }
     }
 
@@ -108,6 +114,8 @@ enum AIError: Error, Equatable {
         switch self {
         case .missingKey(let provider):
             return "Add a \(provider.label) API key in Settings first."
+        case .unreadableKey(let provider):
+            return "Couldn't read your saved \(provider.label) key from the Keychain. Unlock it, or replace the key in Settings."
         case .invalidKey(let provider):
             return "\(provider.label) didn't accept that key. Check it and try again."
         case .rateLimited(let provider):
