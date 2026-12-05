@@ -122,6 +122,54 @@ the token only through `CALLI_NOTION_TOKEN`. Its transport restricts requests to
 one create and the two update PATCHes for that returned page, blocking recreation
 and redirects. Never run it as part of routine tests.
 
+## In-app chat (`freewrite/AI/`)
+
+Chat about an entry inside the app, with Claude or OpenAI, using the person's own
+API key. This is the first feature where the app itself sends journal text off the
+Mac, and only after the person picks "Chat here".
+
+- **Keys**: `AIKeyStore` keeps keys in the Keychain (`com.calli.secrets`, accounts
+  `anthropic-api-key` and `openai-api-key`). A saved key wins; `ANTHROPIC_API_KEY`
+  or `OPENAI_API_KEY` from the environment is used only when nothing is saved, and
+  Settings says so. Views only ever get an `AIKeySource`, never a key. Keys must
+  not appear in logs, request bodies or error text: authentication failures use a
+  fixed message and other provider messages pass through `AIError.scrub`.
+- **Testing a key**: `AIController.testAndSave` makes one model-list call, saves
+  the key only if it works, and fills the model picker from the reply. A rejected
+  replacement leaves the working key in place.
+- **Clients**: `AnthropicClient` (Messages API, `anthropic-version: 2026-10-21`)
+  and `OpenAIClient` (Responses API, `store: false`) over an injected
+  `AITransport`. Swift has no official SDK for either, so both use raw HTTP with
+  streaming. The URLSession transport refuses redirects because requests carry the
+  key in a header. Claude's default model is `claude-opus-5-5`; models that accept
+  it get the `fallbacks: "default"` parameter so a declined request can be re-run
+  on another Claude model.
+- **Failures**: no automatic switch between providers. A failure before any text
+  offers "Try again" and, when the other provider has a key, "Try with ..." A
+  failure after text has arrived keeps the partial reply marked "Cut off" and only
+  offers "Try again", which starts a fresh reply.
+- **Sessions**: `ChatSessionStore` writes one JSON file per chat under
+  `Freewrite/Chats/<entry name>/`. The entry loader only reads `.md` files in the
+  Freewrite folder itself, so chats never show up as entries. Opening chat on an
+  entry resumes its latest chat; "New chat" starts another and keeps the old file.
+  Deleting an entry deletes its chats. Entries with a chat get a mark in History.
+- **What is sent**: the existing reflection prompt for that provider, the entry
+  text (or video transcript), then the conversation. The opening request is a
+  hidden "kickoff" turn. Starting a chat keeps the browser chat's rules: not the
+  welcome guide, and a text entry needs 350 characters.
+- **UI**: `ChatPanelView` sits to the right of the editor (History and chat are not
+  shown together). Its buttons follow the Bar setting like the bottom bar does.
+  Chat menu rows use `NavStyle.menuStyle`: labels only in Text style, icon plus
+  label otherwise, because an icon-only menu is hard to read. `AIEnvironment.shared` holds the one `AIController` and
+  `ChatViewModel` used by the main window and the Settings page.
+- **Tests** use an in-memory transport and secret store with dummy keys. Never add
+  a test that calls URLSession or the Keychain, and never run a live provider call
+  as part of routine tests.
+- **Debug builds only**: `-aiBaseURLAnthropic` and `-aiBaseURLOpenAI` launch
+  arguments point both clients at a server on `127.0.0.1`, and with both set
+  `-aiDebugFakeKeys YES` swaps the Keychain for a fixed made-up key. Use these for
+  screenshots; they are compiled out of Release.
+
 ## Data Model
 
 ### Entry Types
@@ -284,30 +332,37 @@ owns the hover and cursor handling for these items.
 ### Right Side (Utilities)
 - **Timer**: Shows time remaining, click to start/stop, double-click to reset. The countdown stays visible in every bar style
 - **Video**: Opens immersive video recording overlay
-- **Chat**: Opens AI chat menu (ChatGPT/Claude integration)
+- **Chat**: Opens the chat menu: "Chat here" (in-app chat, see below), then the ChatGPT, Claude and Copy Prompt browser options
 - **New Entry**: Creates new text entry
 - **History**: Shows/hides sidebar
 
-### Settings Menu
+### Quick Settings and the Settings Page
 
-`SettingsMenuView` is a panel drawn inside the window above the Settings button,
-not an `NSPopover`: a popover centres on its anchor and hung outside the window's
-left edge. Clicking outside the panel, clicking Settings again or pressing Escape
-closes it. Rows:
+Settings live in two places:
 
-- **Font**: Source Serif (bundled, the default), Lato, Arial, System, Times, Random.
-  A "Bureau" option leads the list, and becomes the default, only when STK Bureau
-  Serif is installed on the Mac. That font is paid, so never bundle it.
-- **Size**: 16, 18, 20, 22, 24, 26
-- **Theme**: System, Light, Dark, Cream
-- **Bar**: Icons, Text, Both
-- **Backspace**: On, Off (hidden while viewing a video entry)
-- **Fullscreen**: Enter or exit fullscreen
+- **Quick settings** (`SettingsMenuView`): a panel drawn inside the window above
+  the Settings button, for what a writer changes mid-session. Rows: Font, Size,
+  Theme, Backspace (hidden while viewing a video entry), Fullscreen, and "All
+  settings", which opens the Settings page. It is not an `NSPopover`: a popover
+  centres on its anchor and hung outside the window's left edge. Clicking outside
+  the panel, clicking Settings again or pressing Escape closes it.
+- **Settings page** (`SettingsPageView`): the app's `Settings` scene (app menu,
+  Settings, or Command-comma) with vertical tabs. Appearance holds Theme, Bar
+  (Icons, Text, Both), Font and Size. AI holds the API keys and the model. It
+  shares values with the main window through `@AppStorage`, so changes apply at
+  once. New settings go here; add to quick settings only what is changed while
+  writing.
+
+Fonts: Source Serif (bundled, the default), Lato, Arial, System, Times, Random.
+A "Bureau" option leads the list, and becomes the default, only when STK Bureau
+Serif is installed on the Mac. That font is paid, so never bundle it.
 
 Models live in `freewrite/Settings/AppearanceSettings.swift`: `AppTheme`,
-`ResolvedTheme`, `ThemePalette`, `NavStyle` and `FontCatalog`. ContentView reads
-them through small computed wrappers over `@AppStorage`, and its `colorScheme`
-property is now derived from the theme (cream counts as light).
+`ResolvedTheme`, `ThemePalette`, `NavStyle`, `SettingsTab` and `FontCatalog`.
+ContentView reads them through small computed wrappers over `@AppStorage`, and its
+`colorScheme` property is now derived from the theme (cream counts as light).
+`SettingsRow`, `SettingsChip` and the pickers in `SettingsMenuView.swift` are
+shared by both places.
 
 ## Video Recording Flow
 
@@ -784,7 +839,8 @@ This handles edge cases like February 29th on non-leap years.
 
 **Available Fonts**: `FontCatalog.choices(bureau:)` lists the named fonts.
 `FontCatalog.registerBundledFonts()` registers the bundled Lato and Source Serif 4
-files at launch; both are under the SIL Open Font License (`freewrite/fonts/OFL.txt`
+files at launch (regular for writing, bold so chat replies can show bold text and
+headings); both are under the SIL Open Font License (`freewrite/fonts/OFL.txt`
 and `freewrite/fonts/SourceSerif4-OFL.md`). `availableFonts` (every installed family)
 feeds the Random option.
 
@@ -977,6 +1033,8 @@ Stored in `UserDefaults` (keys in `SettingsKey`):
 - `selectedFont`: font name, empty until the person picks one
 - `fontSize`: one of 16 to 26 (default 18)
 - `navStyle`: "icon", "text" or "both" (default "text")
+- `settingsTab`: the Settings page tab shown last
+- `aiSelectedModel`, `aiModels`: the chosen chat model and the cached model lists
 
 Missing or invalid values fall back to the defaults, and a saved font that is no
 longer installed falls back to the default font.

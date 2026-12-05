@@ -8,7 +8,8 @@
 - First-run welcome guide loaded from bundled `default.md` (Farza's freewrite introduction).
 - Timed writing sessions, default 15 minutes, adjustable by scrolling the timer, with bottom chrome fading while the timer runs.
 - Optional no-backspace mode that blocks delete keys so a session stays forward-only.
-- Settings menu behind one Settings button, holding font, size, theme, bar style, backspace and fullscreen.
+- Quick settings behind the Settings button (font, size, theme, backspace, fullscreen) and a Settings page with tabs for everything else, including API keys.
+- In-app chat about an entry with Claude or OpenAI using your own API key: streamed replies, follow-ups, and chats saved per entry as local JSON files. Keys stay in the Keychain.
 - Font presets (Source Serif 4 as the default, Lato, Arial, system, Times New Roman), a random system font, and sizes from 16px to 26px. STK Bureau Serif is offered when it is installed on the Mac.
 - System, light, dark and cream themes.
 - Bottom bar items shown as icons, text, or both.

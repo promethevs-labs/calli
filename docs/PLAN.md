@@ -58,7 +58,7 @@ Keep the freewrite ritual and quiet chrome: timer, optional no-backspace, fonts 
 
 Keep video journaling as it is. It is already a substantial local flow and fits thinking out loud, but it should not expand in the early publish phases.
 
-Keep the ChatGPT and Claude prompt for now. It is a distinctive Farza feature and only opens a browser or copies text. Leave the unmerged `local-llm` and `all-entries` branches alone unless a later phase needs them. Do not add an in-app model early.
+Keep the ChatGPT and Claude prompt for now. It is a distinctive Farza feature and only opens a browser or copies text. Leave the unmerged `local-llm` and `all-entries` branches alone unless a later phase needs them. The original plan said not to add an in-app model early; Wenlong reversed that on Dec 5 2026 (see Decisions), and the browser prompt stays alongside the in-app chat.
 
 Leave obvious leftovers (unused `HeartEmoji`, unused `saveText` / `loadText`, debug history logs left on) for ordinary cleanup later.
 
@@ -76,3 +76,9 @@ Phase 0 is this documentation. Phase 1 is frontmatter, Keychain, and a settled D
 4. Calli settles the sandbox path question in Phase 1 by checking a real build.
 5. Video transcripts stay local and are never pushed.
 6. The display name and bundle id rename comes later.
+
+## Decisions (Dec 5 2026)
+
+1. Add in-app chat about an entry, with Claude or OpenAI, using the writer's own API key. This reverses "do not add an in-app model early". The ChatGPT and Claude browser prompt stays.
+2. Keys live in the Keychain, are tested before saving, and are never shown again. Chats are saved per entry as local JSON files under `Freewrite/Chats/`.
+3. Settings split in two: quick settings on the writing canvas (font, size, theme, backspace, fullscreen) and a Settings page for everything else, including API keys.

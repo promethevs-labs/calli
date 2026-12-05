@@ -8,6 +8,36 @@ enum SettingsKey {
     static let font = "selectedFont"
     static let fontSize = "fontSize"
     static let navStyle = "navStyle"
+    /// The Settings page tab shown last.
+    static let settingsTab = "settingsTab"
+}
+
+/// Sections of the Settings page.
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case appearance
+    case ai
+
+    static let fallback: SettingsTab = .appearance
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .appearance: return "Appearance"
+        case .ai: return "AI"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .appearance: return "textformat"
+        case .ai: return "bubble.left"
+        }
+    }
+
+    init(storedValue: String?) {
+        self = storedValue.flatMap(SettingsTab.init(rawValue:)) ?? SettingsTab.fallback
+    }
 }
 
 /// The theme a person picks in the settings menu.
@@ -174,6 +204,10 @@ enum NavStyle: String, CaseIterable, Identifiable {
 
     var showsIcon: Bool { self != .text }
     var showsTitle: Bool { self != .icon }
+
+    /// Menus keep their labels: an icon-only list of choices is hard to read.
+    /// So a menu shows icons beside labels whenever the bar shows icons.
+    var menuStyle: NavStyle { self == .text ? .text : .both }
 }
 
 /// A font the settings menu offers by name.
@@ -195,8 +229,10 @@ enum FontCatalog {
     static let sizes: [CGFloat] = [16, 18, 20, 22, 24, 26]
     static let defaultSize: CGFloat = 18
 
-    /// Font files shipped inside the app bundle, registered at launch.
-    static let bundledFontFiles = ["Lato-Regular", "SourceSerif4-Regular"]
+    /// Font files shipped inside the app bundle, registered at launch. The bold
+    /// faces are there so bold text and headings in chat replies have a real
+    /// bold to use; they are not offered as writing fonts.
+    static let bundledFontFiles = ["Lato-Regular", "Lato-Bold", "SourceSerif4-Regular", "SourceSerif4-Bold"]
 
     /// STK Bureau Serif is a paid font, so the app never ships it. A copy the
     /// person installed on their Mac shows up here under this label.
@@ -255,6 +291,15 @@ enum FontCatalog {
 
     static func isFontAvailable(_ name: String) -> Bool {
         name == system.fontName || NSFont(name: name, size: 12) != nil
+    }
+
+    /// Picks a random installed family and its upright regular member.
+    static func randomFont(
+        families: [String] = NSFontManager.shared.availableFontFamilies,
+        members: (String) -> [[Any]] = { NSFontManager.shared.availableMembers(ofFontFamily: $0) ?? [] }
+    ) -> (family: String, fontName: String)? {
+        guard let family = families.randomElement() else { return nil }
+        return (family, regularMemberName(in: members(family)) ?? family)
     }
 
     static func registerBundledFonts(in bundle: Bundle = .main) {
