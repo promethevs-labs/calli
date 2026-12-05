@@ -1402,26 +1402,6 @@ struct ContentView: View {
                         }
                     }
                 }
-
-                // Settings menu, drawn inside the window above the Settings button
-                if showingSettingsMenu {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            setSettingsMenu(open: false)
-                        }
-
-                    VStack {
-                        Spacer()
-                        HStack {
-                            settingsMenu
-                            Spacer()
-                        }
-                    }
-                    .padding(.leading, 16)
-                    .padding(.bottom, navHeight - 6)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
-                }
             }
             
             // Right sidebar
@@ -1605,6 +1585,25 @@ struct ContentView: View {
                 }
                 .frame(width: 200)
                 .background(palette.background.color)
+            }
+        }
+        .overlay {
+            // Settings menu, drawn inside the window above the Settings button.
+            // The click-catching layer spans the editor and the history sidebar,
+            // so a click anywhere outside the panel closes it.
+            if showingSettingsMenu {
+                ZStack(alignment: .bottomLeading) {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            setSettingsMenu(open: false)
+                        }
+
+                    settingsMenu
+                        .padding(.leading, 16)
+                        .padding(.bottom, navHeight - 6)
+                }
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
             }
         }
         .overlay {
