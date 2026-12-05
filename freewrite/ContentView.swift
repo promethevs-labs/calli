@@ -95,8 +95,10 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingSettingsMenu = false
     @ObservedObject private var aiController = AIEnvironment.shared.controller
-    /// This window's own chat, so two windows never share a conversation.
-    @StateObject private var chat = AIEnvironment.shared.makeChat()
+    @ObservedObject private var chats = AIEnvironment.shared.chats
+    /// The chat this window's panel is showing. The registry gives every window
+    /// the same object for the same entry.
+    @State private var activeChat: ChatViewModel?
     @AppStorage(SettingsKey.settingsTab) private var storedSettingsTab: String = SettingsTab.fallback.rawValue
     @Environment(\.openSettings) private var openSettings
     @State private var showingChatPanel = false
@@ -942,16 +944,19 @@ struct ContentView: View {
     }
 
     private func openChat(for entry: HumanEntry) {
+        let chat = chats.chat(forEntry: entry.filename)
         chat.open(
-            entryFilename: entry.filename,
             prompt: { provider in provider == .anthropic ? claudePrompt : aiChatPrompt },
             entryText: { currentChatSourceText() }
         )
+        activeChat = chat
     }
 
+    /// Hides the panel. A reply in progress keeps going and is saved, so it
+    /// is there when the chat is opened again, here or in another window.
     private func closeChatPanel() {
-        chat.stop()
         showingChatPanel = false
+        activeChat = nil
         isChatInputFocused = false
     }
 
@@ -960,7 +965,7 @@ struct ContentView: View {
     /// billed conversation nobody asked for.
     private func followSelectedEntryInChatPanel() {
         guard showingChatPanel else { return }
-        if let entry = selectedEntry, chat.entriesWithChats.contains(entry.filename) {
+        if let entry = selectedEntry, chats.entriesWithChats.contains(entry.filename) {
             openChat(for: entry)
         } else {
             closeChatPanel()
@@ -1305,7 +1310,7 @@ struct ContentView: View {
                                     // In-app chat, once an API key is saved in Settings
                                     ChatHereMenuItem(
                                         controller: aiController,
-                                        chat: chat,
+                                        chats: chats,
                                         entryFilename: selectedEntry?.filename,
                                         canStart: canStartInAppChat,
                                         style: navStyle,
@@ -1646,7 +1651,7 @@ struct ContentView: View {
                                                 Text(entry.date)
                                                     .font(.system(size: 12))
                                                     .foregroundColor(.secondary)
-                                                ChatMark(chat: chat, entryFilename: entry.filename)
+                                                ChatMark(chats: chats, entryFilename: entry.filename)
                                             }
                                         }
                                     }
@@ -1683,11 +1688,11 @@ struct ContentView: View {
             }
 
             // In-app chat about the selected entry
-            if showingChatPanel {
+            if showingChatPanel, let activeChat {
                 Divider()
 
                 ChatPanelView(
-                    chat: chat,
+                    chat: activeChat,
                     controller: aiController,
                     palette: palette,
                     fontName: selectedFont,
@@ -1699,6 +1704,7 @@ struct ContentView: View {
                     },
                     onInputFocusChange: { isChatInputFocused = $0 }
                 )
+                .id(activeChat.entryFilename)
                 .frame(width: 340)
             }
         }
@@ -2064,7 +2070,7 @@ struct ContentView: View {
         do {
             // Chats go first. If they cannot be removed the entry stays, so
             // deleting it again from History can finish the job.
-            guard chat.deleteChats(forEntry: entry.filename) else {
+            guard chats.deleteChats(forEntry: entry.filename) else {
                 print("Error deleting chats for entry: \(entry.filename)")
                 return
             }

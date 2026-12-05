@@ -537,11 +537,12 @@ struct ChatViewModelTests {
             tick += 1
             return Date(timeIntervalSince1970: 1_800_000_000 + tick)
         }
-        return Rig(chat: ChatViewModel(controller: controller, store: store, now: clock), controller: controller, claude: claude, openAI: openAI, store: store)
+        let chat = ChatViewModel(entryFilename: entry, controller: controller, store: store, now: clock)
+        return Rig(chat: chat, controller: controller, claude: claude, openAI: openAI, store: store)
     }
 
     private func open(_ rig: Rig, entryText: String = "my journal entry") {
-        rig.chat.open(entryFilename: entry, prompt: { "prompt for \($0.label)" }, entryText: { entryText })
+        rig.chat.open(prompt: { "prompt for \($0.label)" }, entryText: { entryText })
     }
 
     @Test func openingANewChatAsksForThoughtsAndSavesTheReply() async throws {
@@ -563,7 +564,7 @@ struct ChatViewModelTests {
         #expect(rig.chat.session?.visibleTurns.map(\.text) == ["hey, thanks"])
         #expect(rig.chat.session?.visibleTurns.first?.model == "Claude Opus 5.5")
         #expect(rig.store.latest(forEntry: entry) == rig.chat.session)
-        #expect(rig.chat.entriesWithChats == [entry])
+        #expect(rig.store.entriesWithChats() == [entry])
     }
 
     @Test func followUpsSendTheWholeConversationAndReopeningSendsNothing() async throws {
@@ -583,8 +584,8 @@ struct ChatViewModelTests {
         #expect(rig.chat.session?.visibleTurns.map(\.text) == ["first", "why?", "second"])
 
         // Coming back to the entry shows the saved chat without another request.
-        let reopened = ChatViewModel(controller: rig.controller, store: rig.store)
-        reopened.open(entryFilename: entry, prompt: { _ in "p" }, entryText: { "e" })
+        let reopened = ChatViewModel(entryFilename: entry, controller: rig.controller, store: rig.store)
+        reopened.open(prompt: { _ in "p" }, entryText: { "e" })
         #expect(!reopened.isResponding)
         #expect(reopened.session?.visibleTurns.map(\.text) == ["first", "why?", "second"])
         #expect(rig.claude.requests.count == 2)
@@ -663,7 +664,7 @@ struct ChatViewModelTests {
         #expect(rig.chat.session?.visibleTurns.last?.note == .lengthLimit)
     }
 
-    @Test func newChatKeepsTheOldOneOnDiskAndDeletingAnEntryRemovesBoth() async throws {
+    @Test func newChatKeepsTheOldOneOnDisk() async throws {
         let rig = await make()
         rig.claude.steps = [.events([.text("old"), .finished(.complete)]), .events([.text("new"), .finished(.complete)])]
         open(rig)
@@ -677,11 +678,109 @@ struct ChatViewModelTests {
         let folder = try #require(rig.store.folder(forEntry: entry))
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
         #expect(rig.store.latest(forEntry: entry)?.id == rig.chat.session?.id)
+    }
 
-        #expect(rig.chat.deleteChats(forEntry: entry))
-        #expect(rig.chat.session == nil)
-        #expect(rig.chat.entriesWithChats.isEmpty)
+    @Test func windowsOnTheSameEntryShareOneChat() async {
+        let rig = await make()
+        let registry = ChatRegistry(controller: rig.controller, store: rig.store)
+        let windowA = registry.chat(forEntry: entry)
+        let windowB = registry.chat(forEntry: entry)
+        #expect(windowA === windowB)
+        #expect(registry.chat(forEntry: "[other]-[2026-01-01-00-00-00].md") !== windowA)
+
+        rig.claude.steps = [.events([.text("first"), .finished(.complete)]), .events([.text("second"), .finished(.complete)])]
+        windowA.open(prompt: { _ in "p" }, entryText: { "e" })
+        await windowA.waitForReply()
+        // The second window joins the same conversation: no second opener is
+        // sent, and what it sends is added to the one saved chat.
+        windowB.open(prompt: { _ in "p" }, entryText: { "e" })
+        #expect(rig.claude.requests.count == 1)
+        windowB.send("from the other window")
+        await windowB.waitForReply()
+        #expect(rig.store.latest(forEntry: entry)?.visibleTurns.map(\.text) == ["first", "from the other window", "second"])
+        #expect(registry.entriesWithChats == [entry])
+    }
+
+    @Test func deletingAnEntryEndsItsChatEvenMidReply() async throws {
+        let rig = await make()
+        let registry = ChatRegistry(controller: rig.controller, store: rig.store)
+        let chat = registry.chat(forEntry: entry)
+        rig.claude.steps = [.events([.text("saved"), .finished(.complete)]), .hanging(after: [.text("still writing")])]
+        chat.open(prompt: { _ in "p" }, entryText: { "e" })
+        await chat.waitForReply()
+        chat.send("go on")
+        for _ in 0..<200 where chat.streamingText.isEmpty {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let folder = try #require(rig.store.folder(forEntry: entry))
+        #expect(FileManager.default.fileExists(atPath: folder.path))
+
+        // Another window deletes the entry while this reply is in flight.
+        #expect(registry.deleteChats(forEntry: entry))
+        #expect(registry.entriesWithChats.isEmpty)
+        #expect(chat.session == nil)
+        #expect(!chat.isResponding)
+
+        // Nothing the old chat does afterwards can put the files back.
+        chat.stop()
+        chat.send("hello?")
+        chat.retry()
+        chat.newChat()
+        chat.open(prompt: { _ in "p" }, entryText: { "e" })
+        try await Task.sleep(nanoseconds: 50_000_000)
         #expect(!FileManager.default.fileExists(atPath: folder.path))
+        #expect(rig.claude.requests.count == 2)
+
+        // Opening chat on that filename again starts clean.
+        #expect(registry.chat(forEntry: entry) !== chat)
+    }
+
+    @Test func theOtherProviderIsOfferedEvenIfItsModelsWereNeverListed() async {
+        // Claude was set up in Settings. OpenAI only has a key in the
+        // environment, so its models have never been fetched.
+        let claude = FakeClient(provider: .anthropic)
+        claude.models = [opus]
+        let openAI = FakeClient(provider: .openAI)
+        openAI.models = [gpt]
+        let controller = AIController(
+            keyStore: AIKeyStore(secrets: MemorySecrets(), environment: ["OPENAI_API_KEY": dummyKey]),
+            clients: [claude, openAI],
+            defaults: makeDefaults()
+        )
+        await controller.testAndSave(key: dummyKey, for: .anthropic)
+        #expect(controller.models == [opus])
+
+        claude.steps = [.failing(after: [], .overloaded(.anthropic))]
+        let chat = ChatViewModel(entryFilename: entry, controller: controller, store: ChatSessionStore(entriesDirectory: makeTempDirectory()))
+        chat.open(prompt: { _ in "p" }, entryText: { "e" })
+        await chat.waitForReply()
+        #expect(chat.failure?.alternate == gpt)
+    }
+
+    @Test func retryNoticesThatTheKeychainWasUnlocked() async {
+        let secrets = MemorySecrets()
+        secrets.items["anthropic-api-key"] = Data(dummyKey.utf8)
+        secrets.failReads = true
+        let claude = FakeClient(provider: .anthropic)
+        claude.models = [opus]
+        claude.steps = [.events([.text("hello"), .finished(.complete)])]
+        let controller = AIController(
+            keyStore: AIKeyStore(secrets: secrets, environment: [:]),
+            clients: [claude, FakeClient(provider: .openAI)],
+            defaults: makeDefaults()
+        )
+        let chat = ChatViewModel(entryFilename: entry, controller: controller, store: ChatSessionStore(entriesDirectory: makeTempDirectory()))
+        chat.open(prompt: { _ in "p" }, entryText: { "e" })
+        await chat.waitForReply()
+        #expect(chat.failure == ChatViewModel.Failure(message: AIError.unreadableKey(.anthropic).userMessage, canRetry: true, alternate: nil))
+
+        // The person unlocks the Keychain and presses "Try again".
+        secrets.failReads = false
+        chat.retry()
+        await chat.waitForReply()
+        #expect(chat.failure == nil)
+        #expect(controller.source(for: .anthropic) == .saved)
+        #expect(chat.session?.visibleTurns.map(\.text) == ["hello"])
     }
 
     @Test func withoutAModelNothingIsSent() async {
@@ -742,8 +841,8 @@ struct ChatViewModelTests {
         open(rig)
         await rig.chat.waitForReply()
 
-        let reopened = ChatViewModel(controller: rig.controller, store: rig.store)
-        reopened.open(entryFilename: entry, prompt: { _ in "p" }, entryText: { "e" })
+        let reopened = ChatViewModel(entryFilename: entry, controller: rig.controller, store: rig.store)
+        reopened.open(prompt: { _ in "p" }, entryText: { "e" })
         #expect(reopened.session?.visibleTurns.first?.note == .cutOff)
         #expect(reopened.failure == ChatViewModel.Failure(message: "The reply was cut off.", canRetry: true, alternate: nil))
 
@@ -757,8 +856,8 @@ struct ChatViewModelTests {
         rig.claude.steps = [.failing(after: [], .overloaded(.anthropic))]
         reopened.send("and then?")
         await reopened.waitForReply()
-        let again = ChatViewModel(controller: rig.controller, store: rig.store)
-        again.open(entryFilename: entry, prompt: { _ in "p" }, entryText: { "e" })
+        let again = ChatViewModel(entryFilename: entry, controller: rig.controller, store: rig.store)
+        again.open(prompt: { _ in "p" }, entryText: { "e" })
         #expect(again.failure == ChatViewModel.Failure(message: "This message has no reply yet.", canRetry: true, alternate: nil))
     }
 
@@ -771,7 +870,6 @@ struct ChatViewModelTests {
         await rig.chat.waitForReply()
 
         #expect(rig.chat.hasUnsavedChanges)
-        #expect(rig.chat.entriesWithChats.isEmpty)
         #expect(rig.store.latest(forEntry: entry) == nil)
 
         // Reopening the panel keeps the unsaved chat instead of starting over.
@@ -785,7 +883,7 @@ struct ChatViewModelTests {
         rig.chat.send("more")
         await rig.chat.waitForReply()
         #expect(!rig.chat.hasUnsavedChanges)
-        #expect(rig.chat.entriesWithChats == [entry])
+        #expect(rig.store.entriesWithChats() == [entry])
         #expect(rig.store.latest(forEntry: entry)?.visibleTurns.map(\.text) == ["first", "more", "second"])
     }
 
@@ -797,8 +895,8 @@ struct ChatViewModelTests {
             clients: [claude, FakeClient(provider: .openAI)],
             defaults: makeDefaults()
         )
-        let chat = ChatViewModel(controller: controller, store: ChatSessionStore(entriesDirectory: makeTempDirectory()))
-        chat.open(entryFilename: entry, prompt: { _ in "p" }, entryText: { "e" })
+        let chat = ChatViewModel(entryFilename: entry, controller: controller, store: ChatSessionStore(entriesDirectory: makeTempDirectory()))
+        chat.open(prompt: { _ in "p" }, entryText: { "e" })
         await chat.waitForReply()
         #expect(chat.failure == ChatViewModel.Failure(message: AIError.network.userMessage, canRetry: true, alternate: nil))
 
@@ -823,8 +921,8 @@ struct ChatViewModelTests {
         await controller.testAndSave(key: dummyKey, for: .anthropic)
         secrets.failReads = true
 
-        let chat = ChatViewModel(controller: controller, store: ChatSessionStore(entriesDirectory: makeTempDirectory()))
-        chat.open(entryFilename: entry, prompt: { _ in "p" }, entryText: { "e" })
+        let chat = ChatViewModel(entryFilename: entry, controller: controller, store: ChatSessionStore(entriesDirectory: makeTempDirectory()))
+        chat.open(prompt: { _ in "p" }, entryText: { "e" })
         await chat.waitForReply()
         #expect(claude.requests.isEmpty)
         #expect(chat.failure == ChatViewModel.Failure(message: AIError.unreadableKey(.anthropic).userMessage, canRetry: true, alternate: nil))
@@ -842,8 +940,8 @@ struct ChatViewModelTests {
         )
         #expect(controller.selectedModel == nil)
         #expect(controller.needsModelRefresh)
-        let chat = ChatViewModel(controller: controller, store: ChatSessionStore(entriesDirectory: makeTempDirectory()))
-        chat.open(entryFilename: entry, prompt: { _ in "p" }, entryText: { "e" })
+        let chat = ChatViewModel(entryFilename: entry, controller: controller, store: ChatSessionStore(entriesDirectory: makeTempDirectory()))
+        chat.open(prompt: { _ in "p" }, entryText: { "e" })
         await chat.waitForReply()
 
         #expect(claude.keysSeen == [dummyKey])

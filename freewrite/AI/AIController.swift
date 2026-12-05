@@ -148,8 +148,16 @@ final class AIController: ObservableObject {
         models.first { $0.provider == .anthropic && $0.modelID == AnthropicClient.defaultModelID } ?? models.first
     }
 
+    /// Re-reads where each provider's key comes from.
+    func reloadKeySources() {
+        let fresh = Dictionary(uniqueKeysWithValues: AIProvider.allCases.map { ($0, keyStore.source(for: $0)) })
+        if fresh != keySources {
+            keySources = fresh
+        }
+    }
+
     private func refreshKeySources() {
-        keySources = Dictionary(uniqueKeysWithValues: AIProvider.allCases.map { ($0, keyStore.source(for: $0)) })
+        reloadKeySources()
     }
 
     private func replaceModels(_ listed: [AIModel], for provider: AIProvider) {

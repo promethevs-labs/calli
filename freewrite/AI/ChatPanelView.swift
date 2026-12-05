@@ -1,20 +1,17 @@
 import SwiftUI
 
-/// The AI objects every window shares: keys, the model list and the chosen
-/// model. Each writing window makes its own `ChatViewModel` with `makeChat()`,
-/// so two windows never write into each other's conversation.
+/// The AI objects every window shares: keys, the model list, the chosen
+/// model, and the registry that hands out one live chat per entry.
 @MainActor
 final class AIEnvironment {
     static let shared = AIEnvironment()
 
     let controller: AIController
+    let chats: ChatRegistry
 
     init() {
         controller = AIController.live()
-    }
-
-    func makeChat() -> ChatViewModel {
-        ChatViewModel(
+        chats = ChatRegistry(
             controller: controller,
             store: ChatSessionStore(entriesDirectory: StorageLocation.entriesDirectory())
         )
@@ -331,7 +328,7 @@ struct PanelTextButton: View {
 /// to the Settings page instead.
 struct ChatHereMenuItem: View {
     @ObservedObject var controller: AIController
-    @ObservedObject var chat: ChatViewModel
+    @ObservedObject var chats: ChatRegistry
     let entryFilename: String?
     let canStart: Bool
     let style: NavStyle
@@ -340,7 +337,7 @@ struct ChatHereMenuItem: View {
     let onSetUp: () -> Void
 
     private var hasChat: Bool {
-        entryFilename.map(chat.entriesWithChats.contains) ?? false
+        entryFilename.map(chats.entriesWithChats.contains) ?? false
     }
 
     private var title: String? {
@@ -379,11 +376,11 @@ struct ChatHereMenuItem: View {
 
 /// A small mark in History on entries that have a saved chat.
 struct ChatMark: View {
-    @ObservedObject var chat: ChatViewModel
+    @ObservedObject var chats: ChatRegistry
     let entryFilename: String
 
     var body: some View {
-        if chat.entriesWithChats.contains(entryFilename) {
+        if chats.entriesWithChats.contains(entryFilename) {
             Image(systemName: "bubble.left")
                 .font(.system(size: 9))
                 .foregroundColor(.secondary)

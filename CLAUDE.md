@@ -133,7 +133,8 @@ Mac, and only after the person picks "Chat here".
   or `OPENAI_API_KEY` from the environment is used only when nothing is saved, and
   Settings says so. A Keychain read that fails is `AIKeySource.unreadable`, never
   "nothing saved": chat stops with an error instead of falling back to an
-  environment key that may belong to another account. Views only ever get an `AIKeySource`, never a key. Keys must
+  environment key that may belong to another account. Key state is re-read
+  before every reply, so "Try again" works once the Keychain is unlocked. Views only ever get an `AIKeySource`, never a key. Keys must
   not appear in logs, request bodies or error text: authentication failures use a
   fixed message and other provider messages pass through `AIError.scrub`.
 - **Testing a key**: `AIController.testAndSave` makes one model-list call, saves
@@ -147,7 +148,8 @@ Mac, and only after the person picks "Chat here".
   it get the `fallbacks: "default"` parameter so a declined request can be re-run
   on another Claude model.
 - **Failures**: no automatic switch between providers. A failure before any text
-  offers "Try again" and, when the other provider has a key, "Try with ..." A
+  offers "Try again" and, when the other provider has a key, "Try with ..." (its
+  model list is fetched then if it was never listed). A
   failure after text has arrived keeps the partial reply marked "Cut off" and only
   offers "Try again", which starts a fresh reply on the same model
   (`ChatViewModel.modelInUse`). A follow-up typed after a cut-off reply keeps that
@@ -170,8 +172,13 @@ Mac, and only after the person picks "Chat here".
   setting like the bottom bar does.
   Chat menu rows use `NavStyle.menuStyle`: labels only in Text style, icon plus
   label otherwise, because an icon-only menu is hard to read. `AIEnvironment.shared` holds the one `AIController` used by
-  every window and the Settings page. Each writing window creates its own
-  `ChatViewModel` with `makeChat()`; never share one between windows.
+  every window and the Settings page, and the `ChatRegistry`. The registry hands
+  out exactly one live `ChatViewModel` per entry: two windows on different
+  entries get different chats, and two windows on the same entry share one, so
+  neither can overwrite the other's copy of the file. Always get a chat from the
+  registry and delete chats through it; `deleteChats` invalidates the live chat
+  so a reply still in flight cannot write the files back. Closing the panel does
+  not stop a reply; it finishes and is saved.
 - **Tests** use an in-memory transport and secret store with dummy keys. Never add
   a test that calls URLSession or the Keychain, and never run a live provider call
   as part of routine tests.
