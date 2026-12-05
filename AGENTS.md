@@ -272,21 +272,42 @@ struct VideoPlayerView: View {
 
 ## Navigation Bar Items
 
-### Left Side (Font Controls)
-- **Font Size**: Cycles through [16, 18, 20, 22, 24, 26]px
-- **Font Selection**: Lato, Arial, System, Serif, Random
-- Hover changes cursor to pointing hand
-- **Video Mode Left Slot**: Replaced by `Copy Transcript` when viewing a video entry
+The bar draws each item as an icon, a title, or both, following the Bar setting
+(`NavStyle`, default text). Icon-only bars drop the dot separators and show each
+title as a tooltip. `NavBarButton` in `freewrite/Settings/SettingsMenuView.swift`
+owns the hover and cursor handling for these items.
+
+### Left Side
+- **Settings**: Opens the settings menu (see below)
+- **Copy Transcript**: Shown next to Settings when viewing a video entry that has a transcript
 
 ### Right Side (Utilities)
-- **Timer**: Shows time remaining, click to start/stop, double-click to reset
-- **Video Camera (🎥)**: Opens immersive video recording overlay
+- **Timer**: Shows time remaining, click to start/stop, double-click to reset. The countdown stays visible in every bar style
+- **Video**: Opens immersive video recording overlay
 - **Chat**: Opens AI chat menu (ChatGPT/Claude integration)
-- **Backspace Toggle**: Enable/disable backspace key
-- **Fullscreen**: Toggle fullscreen mode
 - **New Entry**: Creates new text entry
-- **Theme Toggle**: 🌙/☀️ for dark/light mode
-- **History**: 🕐 Shows/hides sidebar
+- **History**: Shows/hides sidebar
+
+### Settings Menu
+
+`SettingsMenuView` is a panel drawn inside the window above the Settings button,
+not an `NSPopover`: a popover centres on its anchor and hung outside the window's
+left edge. Clicking outside the panel, clicking Settings again or pressing Escape
+closes it. Rows:
+
+- **Font**: Source Serif (bundled, the default), Lato, Arial, System, Times, Random.
+  A "Bureau" option leads the list, and becomes the default, only when STK Bureau
+  Serif is installed on the Mac. That font is paid, so never bundle it.
+- **Size**: 16, 18, 20, 22, 24, 26
+- **Theme**: System, Light, Dark, Cream
+- **Bar**: Icons, Text, Both
+- **Backspace**: On, Off (hidden while viewing a video entry)
+- **Fullscreen**: Enter or exit fullscreen
+
+Models live in `freewrite/Settings/AppearanceSettings.swift`: `AppTheme`,
+`ResolvedTheme`, `ThemePalette`, `NavStyle` and `FontCatalog`. ContentView reads
+them through small computed wrappers over `@AppStorage`, and its `colorScheme`
+property is now derived from the theme (cream counts as light).
 
 ## Video Recording Flow
 
@@ -761,16 +782,16 @@ This handles edge cases like February 29th on non-leap years.
 
 ### Font System
 
-**Available Fonts**:
-```swift
-let standardFonts = ["Lato-Regular", "Arial", ".AppleSystemUIFont", "Times New Roman"]
-let availableFonts = NSFontManager.shared.availableFontFamilies
-```
+**Available Fonts**: `FontCatalog.choices(bureau:)` lists the named fonts.
+`FontCatalog.registerBundledFonts()` registers the bundled Lato and Source Serif 4
+files at launch; both are under the SIL Open Font License (`freewrite/fonts/OFL.txt`
+and `freewrite/fonts/SourceSerif4-OFL.md`). `availableFonts` (every installed family)
+feeds the Random option.
 
-**Random Font Button**:
-- Picks random font from `availableFonts` (excludes standardFonts)
-- Shows current random font in button: "Random [FontName]"
-- Clicking again picks new random font
+**Random Font Option**:
+- Picks a random family from `availableFonts` and selects its upright regular member
+- The settings menu shows the family name under the font list
+- Clicking again picks a new random font
 
 **Font Rendering**:
 ```swift
@@ -844,19 +865,20 @@ func exportEntryAsPDF(entry: HumanEntry) {
 
 ### Theme System
 
-```swift
-@State private var colorScheme: ColorScheme = .light
+The theme is an `AppTheme` saved under the `colorScheme` key. `AppTheme.applyToApp()`
+sets `NSApplication.shared.appearance` (nil for System, aqua for Light and Cream,
+dark aqua for Dark), once in `applicationWillFinishLaunching` and again whenever
+the saved value changes. Do not add `.preferredColorScheme`: switching it back to
+`nil` does not reliably return a macOS window to the system appearance.
 
-// Apply to entire window
-.preferredColorScheme(colorScheme)
-
-// Persisted to UserDefaults
-UserDefaults.standard.set(colorScheme == .light ? "light" : "dark", forKey: "colorScheme")
-```
+ContentView resolves the theme against `@Environment(\.colorScheme)` (only System
+depends on it) into a `ResolvedTheme`, and draws the page, bar, sidebar and settings
+menu from its `ThemePalette`.
 
 **Colors**:
-- Light mode text: `Color(red: 0.20, green: 0.20, blue: 0.20)` (dark gray, not black, easier on eyes)
-- Dark mode text: `Color(red: 0.9, green: 0.9, blue: 0.9)` (off-white, not pure white)
+- Light: white page, text `Color(red: 0.20, green: 0.20, blue: 0.20)` (dark gray, not black, easier on eyes)
+- Dark: black page, text `Color(red: 0.9, green: 0.9, blue: 0.9)` (off-white, not pure white)
+- Cream: page `#F6F1E5`, text `#3A352D`
 
 ## Common Pitfalls
 
@@ -950,11 +972,17 @@ Generated at save time and stored in the per-entry video directory; sidebar load
 
 ## Feature Flags / Settings
 
-Stored in `UserDefaults`:
-- `colorScheme`: "light" or "dark"
+Stored in `UserDefaults` (keys in `SettingsKey`):
+- `colorScheme`: "system", "light", "dark" or "cream" (default "light")
+- `selectedFont`: font name, empty until the person picks one
+- `fontSize`: one of 16 to 26 (default 18)
+- `navStyle`: "icon", "text" or "both" (default "text")
+
+Missing or invalid values fall back to the defaults, and a saved font that is no
+longer installed falls back to the default font.
 
 Other settings are session-only (not persisted):
-- Font size, font family, timer duration, backspace state
+- Timer duration, backspace state
 
 ## Future Development Notes
 
