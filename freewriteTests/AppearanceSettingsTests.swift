@@ -51,6 +51,10 @@ struct AppearanceSettingsTests {
         #expect(NavStyle.icon.showsIcon && !NavStyle.icon.showsTitle)
         #expect(!NavStyle.text.showsIcon && NavStyle.text.showsTitle)
         #expect(NavStyle.both.showsIcon && NavStyle.both.showsTitle)
+        // Menus never drop their labels.
+        #expect(NavStyle.icon.menuStyle == .both)
+        #expect(NavStyle.both.menuStyle == .both)
+        #expect(NavStyle.text.menuStyle == .text)
     }
 
     @Test func bureauIsOfferedOnlyWhenInstalled() {
@@ -89,6 +93,22 @@ struct AppearanceSettingsTests {
         #expect(FontCatalog.resolvedFontName(stored: "", bureau: nil, isAvailable: available) == "SourceSerif4-Regular")
     }
 
+    @Test func settingsTabFallsBackToAppearance() {
+        #expect(SettingsTab(storedValue: "ai") == .ai)
+        #expect(SettingsTab(storedValue: nil) == .appearance)
+        #expect(SettingsTab(storedValue: "billing") == .appearance)
+    }
+
+    @Test func randomFontUsesTheFamilysRegularMember() {
+        let members: [[Any]] = [["Solo-Bold", "Bold", 9, 0], ["Solo-Regular", "Regular", 5, 0]]
+        let pick = FontCatalog.randomFont(families: ["Solo"], members: { _ in members })
+        #expect(pick?.family == "Solo")
+        #expect(pick?.fontName == "Solo-Regular")
+        // A family with no usable member falls back to its own name.
+        #expect(FontCatalog.randomFont(families: ["Odd"], members: { _ in [] })?.fontName == "Odd")
+        #expect(FontCatalog.randomFont(families: [], members: { _ in [] }) == nil)
+    }
+
     @Test func bundledSourceSerifFileIsNamedAsTheCatalogExpects() throws {
         // The test bundle has no host app, so read the font from the source tree.
         let fontURL = URL(fileURLWithPath: #filePath)
@@ -99,5 +119,10 @@ struct AppearanceSettingsTests {
         let names = descriptors.compactMap { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String }
         #expect(names == [FontCatalog.sourceSerif.fontName])
         #expect(FontCatalog.bundledFontFiles.contains("SourceSerif4-Regular"))
+        // Every file the app registers at launch is in the fonts folder.
+        for file in FontCatalog.bundledFontFiles {
+            let url = fontURL.deletingLastPathComponent().appendingPathComponent(file + ".ttf")
+            #expect(FileManager.default.fileExists(atPath: url.path), "missing \(file).ttf")
+        }
     }
 }

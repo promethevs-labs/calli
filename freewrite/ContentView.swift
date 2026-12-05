@@ -94,7 +94,15 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showingSettingsMenu = false
-    @State private var currentRandomFont: String = ""
+    @ObservedObject private var aiController = AIEnvironment.shared.controller
+    @ObservedObject private var chats = AIEnvironment.shared.chats
+    /// The chat this window's panel is showing. The registry gives every window
+    /// the same object for the same entry.
+    @State private var activeChat: ChatViewModel?
+    @AppStorage(SettingsKey.settingsTab) private var storedSettingsTab: String = SettingsTab.fallback.rawValue
+    @Environment(\.openSettings) private var openSettings
+    @State private var showingChatPanel = false
+    @State private var isChatInputFocused = false
     @State private var timeRemaining: Int = 900  // Changed to 900 seconds (15 minutes)
     @State private var timerIsRunning = false
     @State private var isHoveringTimer = false
@@ -904,6 +912,83 @@ struct ContentView: View {
         }
     }
 
+    /// A Chat menu row: label only in Text style, icon and label otherwise.
+    private func chatMenuLabel(_ title: String, icon: String) -> some View {
+        NavItemLabel(icon: icon, title: title, style: navStyle.menuStyle)
+    }
+
+    private var selectedEntry: HumanEntry? {
+        selectedEntryId.flatMap { id in entries.first { $0.id == id } }
+    }
+
+    /// The same rules as the browser chat: not the welcome guide, and a text
+    /// entry needs some writing first. A video entry needs its transcript.
+    private var canStartInAppChat: Bool {
+        let source = currentChatSourceText()
+        if currentVideoURL != nil {
+            return !source.isEmpty
+        }
+        let isGuide = text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("hi. my name is farza.")
+        return !isGuide && text.count >= 350
+    }
+
+    private func openChatPanel() {
+        guard let entry = selectedEntry else { return }
+        showingChatMenu = false
+        setSettingsMenu(open: false)
+        openChat(for: entry)
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+            showingSidebar = false
+            showingChatPanel = true
+        }
+    }
+
+    private func openChat(for entry: HumanEntry) {
+        let chat = chats.chat(forEntry: entry.filename)
+        chat.open(
+            prompt: { provider in provider == .anthropic ? claudePrompt : aiChatPrompt },
+            // Tied to this entry, never to whatever this window shows later.
+            entryText: { chatSourceText(for: entry) }
+        )
+        activeChat = chat
+    }
+
+    /// The text a chat about `entry` may send: that entry's writing, or its
+    /// video's transcript. While the entry is on screen here this is the live
+    /// text; once this window has moved to another entry it is read from the
+    /// entry's own files, so a chat can never pick up a different entry.
+    private func chatSourceText(for entry: HumanEntry) -> String {
+        if entry.id == selectedEntryId {
+            return currentChatSourceText()
+        }
+        if let videoFilename = resolvedVideoFilename(for: entry) {
+            return (loadTranscriptText(for: videoFilename) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let fileURL = getDocumentsDirectory().appendingPathComponent(entry.filename)
+        let saved = (try? String(contentsOf: fileURL, encoding: .utf8)) ?? ""
+        return saved.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Hides the panel. A reply in progress keeps going and is saved, so it
+    /// is there when the chat is opened again, here or in another window.
+    private func closeChatPanel() {
+        showingChatPanel = false
+        activeChat = nil
+        isChatInputFocused = false
+    }
+
+    /// When the selection changes with the panel open, show that entry's saved
+    /// chat. An entry without one closes the panel instead of starting a new,
+    /// billed conversation nobody asked for.
+    private func followSelectedEntryInChatPanel() {
+        guard showingChatPanel else { return }
+        if let entry = selectedEntry, chats.entriesWithChats.contains(entry.filename) {
+            openChat(for: entry)
+        } else {
+            closeChatPanel()
+        }
+    }
+
     private func setSettingsMenu(open: Bool) {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
             showingSettingsMenu = open
@@ -915,31 +1000,39 @@ struct ContentView: View {
             palette: palette,
             fontChoices: fontChoices,
             selectedFont: selectedFont,
-            randomFontName: currentRandomFont,
             showsBackspace: currentVideoURL == nil,
             isFullscreen: isFullscreen,
             fontSize: Binding(get: { fontSize }, set: { fontSize = $0 }),
             theme: Binding(get: { theme }, set: { theme = $0 }),
-            navStyle: Binding(get: { navStyle }, set: { navStyle = $0 }),
             backspaceDisabled: $backspaceDisabled,
             onSelectFont: { choice in
                 selectedFont = choice.fontName
-                currentRandomFont = ""
             },
             onRandomFont: selectRandomFont,
             onToggleFullscreen: {
                 if let window = NSApplication.shared.windows.first {
                     window.toggleFullScreen(nil)
                 }
+            },
+            onOpenSettingsPage: {
+                openSettingsPage()
             }
         )
     }
 
+    /// Opens the Settings window, optionally on a given tab.
+    private func openSettingsPage(tab: SettingsTab? = nil) {
+        if let tab {
+            storedSettingsTab = tab.rawValue
+        }
+        setSettingsMenu(open: false)
+        showingChatMenu = false
+        openSettings()
+    }
+
     private func selectRandomFont() {
-        guard let family = availableFonts.randomElement() else { return }
-        let members = NSFontManager.shared.availableMembers(ofFontFamily: family) ?? []
-        selectedFont = FontCatalog.regularMemberName(in: members) ?? family
-        currentRandomFont = family
+        guard let random = FontCatalog.randomFont(families: availableFonts) else { return }
+        selectedFont = random.fontName
     }
 
     
@@ -985,7 +1078,11 @@ struct ContentView: View {
                         // Add keyboard monitor for backspace/delete keys
                         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                             // Check if backspace is disabled and the key is delete/backspace
-                            if backspaceDisabled && (event.keyCode == 51 || event.keyCode == 117) {
+                            // Only the entry editor loses backspace. Text fields (the chat box,
+                            // the Settings page's key fields) type through a field editor.
+                            let responder = event.window?.firstResponder as? NSTextView
+                            let isTypingElsewhere = isChatInputFocused || responder == nil || responder?.isFieldEditor == true
+                            if backspaceDisabled && !isTypingElsewhere && (event.keyCode == 51 || event.keyCode == 117) {
                                 // Block the backspace/delete key
                                 return nil
                             }
@@ -1226,7 +1323,21 @@ struct ContentView: View {
                                     let gptUrlLength = "https://chat.openai.com/?m=".count + encodedGptText.count
                                     let claudeUrlLength = "https://claude.ai/new?q=".count + encodedClaudeText.count
                                     let isUrlTooLong = gptUrlLength > 6000 || claudeUrlLength > 6000
-                                    
+
+                                    // In-app chat, once an API key is saved in Settings
+                                    ChatHereMenuItem(
+                                        controller: aiController,
+                                        chats: chats,
+                                        entryFilename: selectedEntry?.filename,
+                                        canStart: canStartInAppChat,
+                                        style: navStyle,
+                                        textColor: popoverTextColor
+                                    ) {
+                                        openChatPanel()
+                                    } onSetUp: {
+                                        openSettingsPage(tab: .ai)
+                                    }
+
                                     if isUrlTooLong {
                                         // View for long text (URL too long)
                                         Text("Hey, your entry is quite long. You'll need to manually copy the prompt by clicking 'Copy Prompt' below and then paste it into AI of your choice (ex. ChatGPT). The prompt includes your entry as well. So just copy paste and go! See what the AI says.")
@@ -1244,7 +1355,7 @@ struct ContentView: View {
                                             copyPromptToClipboard()
                                             didCopyPrompt = true
                                         }) {
-                                            Text(didCopyPrompt ? "Copied!" : "Copy Prompt")
+                                            chatMenuLabel(didCopyPrompt ? "Copied!" : "Copy Prompt", icon: didCopyPrompt ? "checkmark" : "doc.on.doc")
                                                 .frame(maxWidth: .infinity, alignment: .leading)
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 8)
@@ -1279,7 +1390,7 @@ struct ContentView: View {
                                             showingChatMenu = false
                                             openChatGPT()
                                         }) {
-                                            Text("ChatGPT")
+                                            chatMenuLabel("ChatGPT", icon: "arrow.up.right.square")
                                                 .frame(maxWidth: .infinity, alignment: .leading)
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 8)
@@ -1300,7 +1411,7 @@ struct ContentView: View {
                                             showingChatMenu = false
                                             openClaude()
                                         }) {
-                                            Text("Claude")
+                                            chatMenuLabel("Claude", icon: "arrow.up.right.square")
                                                 .frame(maxWidth: .infinity, alignment: .leading)
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 8)
@@ -1322,7 +1433,7 @@ struct ContentView: View {
                                             copyPromptToClipboard()
                                             didCopyPrompt = true
                                         }) {
-                                            Text(didCopyPrompt ? "Copied!" : "Copy Prompt")
+                                            chatMenuLabel(didCopyPrompt ? "Copied!" : "Copy Prompt", icon: didCopyPrompt ? "checkmark" : "doc.on.doc")
                                                 .frame(maxWidth: .infinity, alignment: .leading)
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 8)
@@ -1376,6 +1487,9 @@ struct ContentView: View {
                             ) {
                                 withAnimation(.easeInOut(duration: 0.2)) {
                                     showingSidebar.toggle()
+                                    if showingSidebar {
+                                        closeChatPanel()
+                                    }
                                 }
                             }
                         }
@@ -1550,9 +1664,12 @@ struct ContentView: View {
                                                 }
                                             }
                                             
-                                            Text(entry.date)
-                                                .font(.system(size: 12))
-                                                .foregroundColor(.secondary)
+                                            HStack(spacing: 5) {
+                                                Text(entry.date)
+                                                    .font(.system(size: 12))
+                                                    .foregroundColor(.secondary)
+                                                ChatMark(chats: chats, entryFilename: entry.filename)
+                                            }
                                         }
                                     }
                                     .frame(maxWidth: .infinity)
@@ -1585,6 +1702,27 @@ struct ContentView: View {
                 }
                 .frame(width: 200)
                 .background(palette.background.color)
+            }
+
+            // In-app chat about the selected entry
+            if showingChatPanel, let activeChat {
+                Divider()
+
+                ChatPanelView(
+                    chat: activeChat,
+                    controller: aiController,
+                    palette: palette,
+                    fontName: selectedFont,
+                    navStyle: navStyle,
+                    onClose: {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            closeChatPanel()
+                        }
+                    },
+                    onInputFocusChange: { isChatInputFocused = $0 }
+                )
+                .id(activeChat.entryFilename)
+                .frame(width: 340)
             }
         }
         .overlay {
@@ -1625,6 +1763,10 @@ struct ContentView: View {
         }
         .frame(minWidth: 1100, minHeight: 600)
         .animation(.easeInOut(duration: 0.2), value: showingSidebar)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showingChatPanel)
+        .onChange(of: selectedEntryId) { _, _ in
+            followSelectedEntryInChatPanel()
+        }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: resolvedTheme)
         .onChange(of: storedTheme) { _, _ in
             theme.applyToApp()
@@ -1943,6 +2085,12 @@ struct ContentView: View {
         let fileURL = documentsDirectory.appendingPathComponent(entry.filename)
 
         do {
+            // Chats go first. If they cannot be removed the entry stays, so
+            // deleting it again from History can finish the job.
+            guard chats.deleteChats(forEntry: entry.filename) else {
+                print("Error deleting chats for entry: \(entry.filename)")
+                return
+            }
             try fileManager.removeItem(at: fileURL)
             print("Successfully deleted file: \(entry.filename)")
 

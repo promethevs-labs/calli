@@ -24,6 +24,11 @@ struct freewriteApp: App {
         .defaultSize(width: 1100, height: 600)
         .windowToolbarStyle(.unifiedCompact)
         .windowResizability(.contentSize)
+
+        // App menu, Settings (Command-comma)
+        Settings {
+            SettingsPageView(ai: AIEnvironment.shared.controller)
+        }
     }
 }
 
