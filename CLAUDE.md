@@ -164,7 +164,10 @@ Mac, and only after the person picks "Chat here".
   sets `hasUnsavedChanges`: the panel says so, the chat stays in memory, and the
   next change retries the save.
 - **What is sent**: the existing reflection prompt for that provider, the entry
-  text (or video transcript), then the conversation. The opening request is a
+  text (or video transcript), then the conversation. The text comes from
+  `chatSourceText(for:)`, which is tied to the chat's own entry: live text while
+  that entry is on screen, its saved file otherwise. Never hand a chat a reader
+  that follows the window's current selection. The opening request is a
   hidden "kickoff" turn. Starting a chat keeps the browser chat's rules: not the
   welcome guide, and a text entry needs 350 characters.
 - **UI**: `ChatPanelView` sits to the right of the editor (History and chat are not

@@ -947,9 +947,26 @@ struct ContentView: View {
         let chat = chats.chat(forEntry: entry.filename)
         chat.open(
             prompt: { provider in provider == .anthropic ? claudePrompt : aiChatPrompt },
-            entryText: { currentChatSourceText() }
+            // Tied to this entry, never to whatever this window shows later.
+            entryText: { chatSourceText(for: entry) }
         )
         activeChat = chat
+    }
+
+    /// The text a chat about `entry` may send: that entry's writing, or its
+    /// video's transcript. While the entry is on screen here this is the live
+    /// text; once this window has moved to another entry it is read from the
+    /// entry's own files, so a chat can never pick up a different entry.
+    private func chatSourceText(for entry: HumanEntry) -> String {
+        if entry.id == selectedEntryId {
+            return currentChatSourceText()
+        }
+        if let videoFilename = resolvedVideoFilename(for: entry) {
+            return (loadTranscriptText(for: videoFilename) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let fileURL = getDocumentsDirectory().appendingPathComponent(entry.filename)
+        let saved = (try? String(contentsOf: fileURL, encoding: .utf8)) ?? ""
+        return saved.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Hides the panel. A reply in progress keeps going and is saved, so it
