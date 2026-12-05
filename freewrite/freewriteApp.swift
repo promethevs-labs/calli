@@ -10,20 +10,15 @@ import SwiftUI
 @main
 struct freewriteApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    @AppStorage("colorScheme") private var colorSchemeString: String = "light"
-    
+
     init() {
-        // Register Lato font
-        if let fontURL = Bundle.main.url(forResource: "Lato-Regular", withExtension: "ttf") {
-            CTFontManagerRegisterFontsForURL(fontURL as CFURL, .process, nil)
-        }
+        FontCatalog.registerBundledFonts()
     }
      
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .toolbar(.hidden, for: .windowToolbar)
-                .preferredColorScheme(colorSchemeString == "dark" ? .dark : .light)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1100, height: 600)
@@ -34,6 +29,11 @@ struct freewriteApp: App {
 
 // Add AppDelegate to handle window configuration
 class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Apply the saved theme before the first window draws.
+        AppTheme(storedValue: UserDefaults.standard.string(forKey: SettingsKey.theme)).applyToApp()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let window = NSApplication.shared.windows.first {
             // Ensure window starts in windowed mode

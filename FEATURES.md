@@ -8,8 +8,11 @@
 - First-run welcome guide loaded from bundled `default.md` (Farza's freewrite introduction).
 - Timed writing sessions, default 15 minutes, adjustable by scrolling the timer, with bottom chrome fading while the timer runs.
 - Optional no-backspace mode that blocks delete keys so a session stays forward-only.
-- Font presets (Lato, Arial, system, Times New Roman), a random system font, and sizes from 16px to 26px.
-- Light and dark color schemes, remembered in UserDefaults.
+- Settings menu behind one Settings button, holding font, size, theme, bar style, backspace and fullscreen.
+- Font presets (Source Serif 4 as the default, Lato, Arial, system, Times New Roman), a random system font, and sizes from 16px to 26px. STK Bureau Serif is offered when it is installed on the Mac.
+- System, light, dark and cream themes.
+- Bottom bar items shown as icons, text, or both.
+- Font, size, theme and bar style remembered in UserDefaults.
 - History sidebar with previews, hover delete, PDF export, and a clickable path that reveals the folder in Finder.
 - Chat button that opens ChatGPT or Claude with Farza's reflection prompt, or copies the prompt when the URL would be too long; refused for very short entries.
 - Video journaling: camera and mic recording, live speech captions, local `.mov` plus thumbnail and optional `transcript.md`, and in-app playback with persisted volume.
