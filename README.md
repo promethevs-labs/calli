@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".brand/banners/banner-readme-1280x320.png" alt="Calli" width="640">
+</p>
+
 # Calli
 
 A quiet, local-first Mac app for freewriting, drafting and publishing, part of [Prometheus Labs](https://github.com/promethevs-labs).
@@ -8,13 +12,17 @@ Calli is short for Calliope, the eldest of the nine Muses in Greek myth. She was
 
 ## Status
 
-Calli is a fork of [freewrite](https://github.com/farzaa/freewrite) by Farza Majeed. Right now it is the upstream app unchanged. The plan is to grow it into one control panel for writing, drafting and sending work out to Notion and Substack.
+Calli is a fork of [freewrite](https://github.com/farzaa/freewrite) by Farza Majeed. So far it adds a Settings page, cream and system themes, a choice of bar styles, and in-app chat about an entry with Claude or OpenAI using your own key. The plan is to grow it into one control panel for writing, drafting and sending work out to Notion and Substack. [FEATURES.md](FEATURES.md) lists what works today and what is planned.
 
 ## Build
 
 - Clone the repo.
 - Open `freewrite.xcodeproj` in Xcode.
 - Click build.
+
+## Brand
+
+The mark is a single ensō brush stroke in the shape of a C. Logos, lockups, the app icon sizes, colours and usage rules live in [.brand/](.brand/brand.md). The app icon in `freewrite/Assets.xcassets/AppIcon.appiconset` is copied from `.brand/png/app-icon-macos-*.png`.
 
 ## Credit
 

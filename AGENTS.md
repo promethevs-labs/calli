@@ -190,6 +190,13 @@ Mac, and only after the person picks "Chat here".
   `-aiDebugFakeKeys YES` swaps the Keychain for a fixed made-up key. Use these for
   screenshots; they are compiled out of Release.
 
+## Brand assets
+
+`.brand/` holds the Calli mark, lockups, banners, palette and rules (`.brand/brand.md`).
+The app icon set `freewrite/Assets.xcassets/AppIcon.appiconset` is a straight copy of
+`.brand/png/app-icon-macos-{16..1024}.png`; when the brand icon changes, copy the
+sizes again rather than editing the asset catalog by hand.
+
 ## Data Model
 
 ### Entry Types
