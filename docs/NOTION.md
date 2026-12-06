@@ -1,8 +1,8 @@
 # Phase 2 Notion adapter
 
-This phase is tested only with mocked transport against the requested API contract.
-No live Notion call, token creation, Keychain read/write, or UI change is required
-for verification. The URLSession implementation is available only through explicit
+Routine tests use only mocked transport against the requested API contract.
+No live Notion call, token creation, Keychain read/write, or UI change is part of
+them. One separately authorized live run has also passed; see "Live smoke result". The URLSession implementation is available only through explicit
 injection; the app does not instantiate the publishing service.
 
 The fixed Blog Posts database and data source identifiers, API version, and
