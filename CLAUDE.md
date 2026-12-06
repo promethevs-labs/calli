@@ -93,12 +93,14 @@ Unit tests compile the storage helpers directly without an app host, so they do
 not launch ContentView or access personal entries. Run only the unit-test target;
 the upstream UI-test templates launch the real app.
 
-## Phase 2 Notion publishing (mock verified only)
+## Phase 2 Notion publishing (live verified once)
 
 `freewrite/Publishing/` contains the injected transport, Notion adapter, fallback
 block chunker and file sync service. Nothing is wired to ContentView or autosave.
 Tests use an in-memory mock and dummy authorization data, never URLSession or the
-Keychain. No live Notion requests or secret writes are part of Phase 2.
+Keychain. No live Notion requests or secret writes are part of routine tests.
+One opt-in live smoke run on 2026-12-06 (UTC) confirmed create and update against
+the real Blog Posts database; see "Live smoke result" in `docs/NOTION.md`.
 `NotionConfiguration.swift` owns both Blog Posts ids and API version 2026-03-11.
 The production token provider reads `notion-token` from `com.calli.secrets`.
 
