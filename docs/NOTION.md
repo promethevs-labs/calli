@@ -81,3 +81,18 @@ deletes, or touches another page. Output contains only HTTP outcomes, the create
 page ID, and its derived URL. Failures exit nonzero without printing error bodies.
 A lost response can still leave a page created: inspect Notion manually before
 rerunning. Every rerun creates a new disposable page; cleanup is manual.
+
+## Live smoke result
+
+One authorized run on 2026-12-06 (UTC) returned HTTP 200 for the create, the
+properties PATCH and the markdown PATCH. Reading the page back from Notion showed:
+
+- It sits in the Blog Posts data source, titled "Calli test", Status "writing".
+- Published Date is empty and Notion assigned the read-only ID itself.
+- The body holds both lines, "Created by Calli live smoke test. Safe to delete."
+  then "Updated once by Calli.", as one paragraph with a line break, because the
+  harness joins them with a single newline.
+
+So the markdown create and replacement endpoints, the API version and the Blog
+Posts property names all match what the adapter sends. The test page was left in
+Notion; delete it by hand when it is no longer useful.
