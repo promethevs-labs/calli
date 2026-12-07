@@ -119,7 +119,7 @@ It requires 3 permissions: camera, mic, and speech.
 
 What’s nice is that it also creates a transcript. You can use this in your favorite AI to chat further about the video entry just like a freewrite entry. The "Chat" button also works on video entries.
 
-All the video storage + transcription is done locally. Calli doesn't have analytics. Your writing leaves your computer only when you choose to chat about it: the ChatGPT and Claude options open your browser, and "Chat here" sends that entry to the AI provider whose key you saved.
+Video files and transcripts are saved locally, but speech recognition may send audio to Apple. Calli doesn't have analytics. When you choose to chat about an entry, the ChatGPT and Claude options open your browser with it, and "Chat here" sends it to the AI provider whose key you saved.
 
 We are fully open-source:
 https://github.com/farzaa/freewrite

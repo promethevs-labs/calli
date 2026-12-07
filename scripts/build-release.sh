@@ -49,8 +49,25 @@ if [ "${1:-}" = "--install" ]; then
             echo "Refusing to replace $DEST: its bundle id is '$EXISTING', not $BUNDLE_ID" >&2
             exit 1
         fi
-        rm -rf "$DEST"
     fi
-    ditto "$APP" "$DEST"
+
+    # Copy next to the destination and verify it before touching the installed
+    # app, so a failed copy never leaves /Applications without a working Calli.
+    STAGED="/Applications/.Calli.app.new.$$"
+    BACKUP="/Applications/.Calli.app.old.$$"
+    rm -rf "$STAGED"
+    trap 'rm -rf "$STAGED"' EXIT
+    ditto "$APP" "$STAGED"
+    codesign --verify --deep --strict "$STAGED"
+
+    if [ -e "$DEST" ]; then
+        mv "$DEST" "$BACKUP"
+    fi
+    if ! mv "$STAGED" "$DEST"; then
+        [ -e "$BACKUP" ] && mv "$BACKUP" "$DEST"
+        echo "Install failed; kept the previous $DEST" >&2
+        exit 1
+    fi
+    rm -rf "$BACKUP"
     echo "Installed $DEST"
 fi
