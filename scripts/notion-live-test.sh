@@ -17,9 +17,9 @@ esac
 
 mkdir -p .build-dd
 swiftc -parse-as-library -module-cache-path .build-dd/ModuleCache.noindex \
-    freewrite/Publishing/*.swift \
-    freewrite/Storage/EntryFrontmatter.swift \
-    freewrite/Security/KeychainStore.swift \
+    Calli/Publishing/*.swift \
+    Calli/Storage/EntryFrontmatter.swift \
+    Calli/Security/KeychainStore.swift \
     scripts/NotionLiveTest/main.swift \
     -o .build-dd/notion-live-test
 [[ "${1:-}" != --compile-only ]] || exit 0

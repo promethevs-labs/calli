@@ -1,10 +1,16 @@
 # Storage foundations
 
-The entries root is computed only in `freewrite/Storage/StorageLocation.swift`.
-It appends `Freewrite` to Foundation's user Documents URL, exactly as upstream
-did. ContentView still creates the directories; filenames and video lookup order
+The entries root is computed only in `Calli/Storage/StorageLocation.swift`.
+It appends `Calli` to Foundation's user Documents URL (upstream and builds
+before the 2026-12-07 rename appended `Freewrite`). ContentView still creates the directories; filenames and video lookup order
 are unchanged. The resolver itself does no file I/O and accepts a Documents URL
 for isolated tests.
+
+## Rename (2026-12-07)
+
+The bundle id is now `com.promethevslabs.calli`, so the sandboxed entries root is
+`~/Library/Containers/com.promethevslabs.calli/Data/Documents/Calli`. The finding
+below describes the pre-rename build and its old container, which is left as is.
 
 ## Sandbox finding (2026-11-15)
 
@@ -27,14 +33,14 @@ entry files were listed, read, created, or migrated.
 
 ## Build and isolated tests
 
-`xcodebuild -list -project freewrite.xcodeproj` confirmed the `freewrite` scheme.
+`xcodebuild -list -project Calli.xcodeproj` lists the `Calli` scheme.
 The requested Debug build failed because the upstream team's development signing
 certificate is absent. Local verification uses ad-hoc signing overrides, without
 changing the project's signing team or bundle id:
 
 ```sh
-xcodebuild -project freewrite.xcodeproj -scheme freewrite -configuration Debug -derivedDataPath .build-dd CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build
-xcodebuild -project freewrite.xcodeproj -scheme freewrite -configuration Debug -derivedDataPath .build-dd -destination 'platform=macOS' -only-testing:freewriteTests CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= test
+xcodebuild -project Calli.xcodeproj -scheme Calli -configuration Debug -derivedDataPath .build-dd CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build
+xcodebuild -project Calli.xcodeproj -scheme Calli -configuration Debug -derivedDataPath .build-dd -destination 'platform=macOS' -only-testing:CalliTests CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= test
 ```
 
 `-project` selects the project, `-scheme` selects its build/test scheme,
@@ -60,5 +66,5 @@ YAML engine. Unsupported known values cannot be overwritten through its API.
 The Keychain helper is also unused until a later phase. No networking exists.
 
 Verification completed: the ad-hoc Debug build passed, and all nine hostless unit
-tests passed. The shared `freewrite` scheme now includes those tests. Gitleaks
+tests passed. The shared scheme (now `Calli`) includes those tests. Gitleaks
 reported no leaks. No Keychain values were created during verification.

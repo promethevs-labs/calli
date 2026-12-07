@@ -1,6 +1,6 @@
 //
 //  VideoPlayerView.swift
-//  freewrite
+//  Calli
 //
 //  Created by Claude Code
 //

@@ -77,6 +77,11 @@ Phase 0 is this documentation. Phase 1 is frontmatter, Keychain, and a settled D
 5. Video transcripts stay local and are never pushed.
 6. The display name and bundle id rename comes later.
 
+## Decisions (Dec 7 2026)
+
+1. The app is now Calli: project `Calli.xcodeproj`, target and scheme `Calli`, source folder `Calli/`, bundle id `com.promethevslabs.calli`, signing team `MAK855QGSV`. This supersedes items 1 and 6 of Nov 15.
+2. The new bundle id gives Calli a new sandbox container, so the entries folder starts as `Documents/Calli` there. The old `app.humansongs.freewrite` container is left in place; its entries were copied into Calli's container once, by hand, at the first launch.
+
 ## Decisions (Dec 5 2026)
 
 1. Add in-app chat about an entry, with Claude or OpenAI, using the writer's own API key. This reverses "do not add an in-app model early". The ChatGPT and Claude browser prompt stays.

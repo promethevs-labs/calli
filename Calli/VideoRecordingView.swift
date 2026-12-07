@@ -1,6 +1,6 @@
 //
 //  VideoRecordingView.swift
-//  freewrite
+//  Calli
 //
 //  Created by Claude Code
 //
@@ -20,8 +20,8 @@ class CameraManager: NSObject, ObservableObject {
     private var committedCaptionText: String = ""
     @Published var speechPermissionGranted = false
 
-    private let sessionQueue = DispatchQueue(label: "freewrite.camera.session")
-    private let speechQueue = DispatchQueue(label: "freewrite.camera.speech")
+    private let sessionQueue = DispatchQueue(label: "calli.camera.session")
+    private let speechQueue = DispatchQueue(label: "calli.camera.speech")
     private var captureSession: AVCaptureSession?
     private var videoOutput: AVCaptureMovieFileOutput?
     private var audioDataOutput: AVCaptureAudioDataOutput?

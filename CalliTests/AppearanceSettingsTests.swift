@@ -114,7 +114,7 @@ struct AppearanceSettingsTests {
         let fontURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("freewrite/fonts/SourceSerif4-Regular.ttf")
+            .appendingPathComponent("Calli/fonts/SourceSerif4-Regular.ttf")
         let descriptors = try #require(CTFontManagerCreateFontDescriptorsFromURL(fontURL as CFURL) as? [CTFontDescriptor])
         let names = descriptors.compactMap { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String }
         #expect(names == [FontCatalog.sourceSerif.fontName])

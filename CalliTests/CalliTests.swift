@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-struct freewriteTests {
+struct CalliTests {
     @Test func noFrontmatterRoundTripsExactly() throws {
         for text in ["", "hello", "\n\nMy writing\n", "--- is prose\r\n", "text\n---\n"] {
             let entry = try EntryFrontmatter(text)
@@ -98,11 +98,11 @@ struct freewriteTests {
 
     @Test func storageLocationUsesExplicitDocumentsDirectory() {
         let documents = URL(fileURLWithPath: "/tmp/calli-test-documents", isDirectory: true)
-        #expect(StorageLocation.entriesDirectory(documentsDirectory: documents) == documents.appendingPathComponent("Freewrite"))
+        #expect(StorageLocation.entriesDirectory(documentsDirectory: documents) == documents.appendingPathComponent("Calli"))
     }
 
     @Test func storageLocationDefaultsToFoundationDocumentsDirectory() {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        #expect(StorageLocation.entriesDirectory() == documents.appendingPathComponent("Freewrite"))
+        #expect(StorageLocation.entriesDirectory() == documents.appendingPathComponent("Calli"))
     }
 }

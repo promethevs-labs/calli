@@ -1,4 +1,4 @@
-# Freewrite - Technical Documentation for AI Agents
+# Calli - Technical Documentation for AI Agents
 
 > **⚠️ IMPORTANT FOR AI AGENTS**: This file (`AGENTS.md`) and `CLAUDE.md` are clones and must be kept in sync.
 >
@@ -10,9 +10,9 @@
 
 ## Product Vision & User Experience
 
-### What is Freewrite?
+### What is Calli?
 
-Freewrite is a **distraction-free writing environment** for macOS designed around the concept of stream-of-consciousness writing and video journaling. The core philosophy is to remove barriers between thought and writing by creating a minimalist, opinionated interface that prioritizes the act of writing over formatting, organization, or editing.
+Calli is a **distraction-free writing environment** for macOS designed around the concept of stream-of-consciousness writing and video journaling. The core philosophy is to remove barriers between thought and writing by creating a minimalist, opinionated interface that prioritizes the act of writing over formatting, organization, or editing.
 
 ### User Experience Philosophy
 
@@ -51,7 +51,17 @@ Freewrite is a **distraction-free writing environment** for macOS designed aroun
 
 ## Overview
 
-Freewrite is a native macOS writing application built with SwiftUI that allows users to write text entries and record video entries. All data is stored locally in `~/Documents/Freewrite/`.
+Calli is a native macOS writing application built with SwiftUI that allows users to write text entries and record video entries. All data is stored locally in `~/Documents/Calli/`.
+
+### Identity
+
+Calli is a fork of farzaa/freewrite, renamed on 2026-12-07. The app target,
+scheme and product are `Calli`, the bundle id is `com.promethevslabs.calli`, and
+the signing team is `MAK855QGSV`. The app is sandboxed, so `~/Documents/Calli`
+in this file means `Documents/Calli` inside the app container:
+`~/Library/Containers/com.promethevslabs.calli/Data/Documents/Calli`. Builds made
+before the rename used bundle id `app.humansongs.freewrite` and kept their entries
+in that container's `Documents/Freewrite`; Calli never reads that folder.
 
 ## Architecture
 
@@ -65,28 +75,28 @@ Freewrite is a native macOS writing application built with SwiftUI that allows u
 ### Project Structure
 
 ```
-freewrite/
-├── freewrite.xcodeproj/          # Xcode project file
-├── freewrite/
-│   ├── freewriteApp.swift        # App entry point
+calli/
+├── Calli.xcodeproj/          # Xcode project file
+├── Calli/
+│   ├── CalliApp.swift        # App entry point
 │   ├── ContentView.swift         # Main view (1400+ lines)
 │   ├── VideoRecordingView.swift  # Video recording interface
 │   ├── VideoPlayerView.swift     # Video playback interface
-│   └── freewrite.entitlements    # App permissions
+│   └── Calli.entitlements    # App permissions
 ├── CLAUDE.md                     # This file
 └── AGENTS.md                     # Duplicate of this file
 ```
 
 ## Phase 1 foundations
 
-`freewrite/Storage/StorageLocation.swift` owns the sandbox-aware entries root;
+`Calli/Storage/StorageLocation.swift` owns the sandbox-aware entries root;
 ContentView still creates directories and keeps existing filenames and video paths.
 See `docs/STORAGE.md` for the verified signing and storage findings.
-`freewrite/Storage/EntryFrontmatter.swift` provides a standalone, lossless optional
+`Calli/Storage/EntryFrontmatter.swift` provides a standalone, lossless optional
 metadata codec. It is deliberately not connected to the editor or autosave yet:
 the existing loader strips newlines and saves the entire editor string. Do not
 add metadata to live entries until body-only editing and metadata retention are wired.
-`freewrite/Security/KeychainStore.swift` wraps local generic passwords under
+`Calli/Security/KeychainStore.swift` wraps local generic passwords under
 `com.calli.secrets`, with status-only errors and no logging. The only added entitlement is outgoing
 network client access.
 Unit tests compile the storage helpers directly without an app host, so they do
@@ -95,7 +105,7 @@ the upstream UI-test templates launch the real app.
 
 ## Phase 2 Notion publishing (live verified once)
 
-`freewrite/Publishing/` contains the injected transport, Notion adapter, fallback
+`Calli/Publishing/` contains the injected transport, Notion adapter, fallback
 block chunker and file sync service. Nothing is wired to ContentView or autosave.
 Tests use an in-memory mock and dummy authorization data, never URLSession or the
 Keychain. No live Notion requests or secret writes are part of routine tests.
@@ -124,7 +134,7 @@ the token only through `CALLI_NOTION_TOKEN`. Its transport restricts requests to
 one create and the two update PATCHes for that returned page, blocking recreation
 and redirects. Never run it as part of routine tests.
 
-## In-app chat (`freewrite/AI/`)
+## In-app chat (`Calli/AI/`)
 
 Chat about an entry inside the app, with Claude or OpenAI, using the person's own
 API key. This is the first feature where the app itself sends journal text off the
@@ -158,8 +168,8 @@ Mac, and only after the person picks "Chat here".
   reply as context. Reopening a chat that ended cut off or unanswered restores
   "Try again".
 - **Sessions**: `ChatSessionStore` writes one JSON file per chat under
-  `Freewrite/Chats/<entry name>/`. The entry loader only reads `.md` files in the
-  Freewrite folder itself, so chats never show up as entries. Opening chat on an
+  `Calli/Chats/<entry name>/`. The entry loader only reads `.md` files in the
+  Calli folder itself, so chats never show up as entries. Opening chat on an
   entry resumes its latest chat; "New chat" starts another and keeps the old file.
   Deleting an entry deletes its chats first and keeps the entry if that fails, so
   it can be retried. Entries with a chat get a mark in History. A failed write
@@ -195,7 +205,7 @@ Mac, and only after the person picks "Chat here".
 ## Brand assets
 
 `.brand/` holds the Calli mark, lockups, banners, palette and rules (`.brand/brand.md`).
-The app icon set `freewrite/Assets.xcassets/AppIcon.appiconset` is a straight copy of
+The app icon set `Calli/Assets.xcassets/AppIcon.appiconset` is a straight copy of
 `.brand/png/app-icon-macos-{16..1024}.png`; when the brand icon changes, copy the
 sizes again rather than editing the asset catalog by hand.
 
@@ -221,7 +231,7 @@ struct HumanEntry: Identifiable {
 
 ### File Storage
 
-**Location**: `~/Documents/Freewrite/`
+**Location**: `~/Documents/Calli/`
 
 **Text Entries**:
 - Format: Markdown (.md)
@@ -232,13 +242,13 @@ struct HumanEntry: Identifiable {
 **Video Entries**:
 - Format: QuickTime Movie (.mov)
 - Naming: `[UUID]-[YYYY-MM-DD-HH-mm-ss].mov`
-- Metadata: Corresponding `.md` file with "Video Entry" text in `~/Documents/Freewrite/`
-- Storage layout: `~/Documents/Freewrite/Videos/[UUID]-[YYYY-MM-DD-HH-mm-ss]/`
+- Metadata: Corresponding `.md` file with "Video Entry" text in `~/Documents/Calli/`
+- Storage layout: `~/Documents/Calli/Videos/[UUID]-[YYYY-MM-DD-HH-mm-ss]/`
 - Directory contents:
   - `[UUID]-[YYYY-MM-DD-HH-mm-ss].mov`
   - `thumbnail.jpg`
   - `transcript.md` (optional; speech transcript for that recording)
-- Example directory: `~/Documents/Freewrite/Videos/[6910BBDE-75FC-415C-ABB9-C76644B037B2]-[2026-02-20-08-01-04]/`
+- Example directory: `~/Documents/Calli/Videos/[6910BBDE-75FC-415C-ABB9-C76644B037B2]-[2026-02-20-08-01-04]/`
 
 ## Key Components
 
@@ -351,7 +361,7 @@ struct VideoPlayerView: View {
 
 The bar draws each item as an icon, a title, or both, following the Bar setting
 (`NavStyle`, default text). Icon-only bars drop the dot separators and show each
-title as a tooltip. `NavBarButton` in `freewrite/Settings/SettingsMenuView.swift`
+title as a tooltip. `NavBarButton` in `Calli/Settings/SettingsMenuView.swift`
 owns the hover and cursor handling for these items.
 
 ### Left Side
@@ -386,7 +396,7 @@ Fonts: Source Serif (bundled, the default), Lato, Arial, System, Times, Random.
 A "Bureau" option leads the list, and becomes the default, only when STK Bureau
 Serif is installed on the Mac. That font is paid, so never bundle it.
 
-Models live in `freewrite/Settings/AppearanceSettings.swift`: `AppTheme`,
+Models live in `Calli/Settings/AppearanceSettings.swift`: `AppTheme`,
 `ResolvedTheme`, `ThemePalette`, `NavStyle`, `SettingsTab` and `FontCatalog`.
 ContentView reads them through small computed wrappers over `@AppStorage`, and its
 `colorScheme` property is now derived from the theme (cream counts as light).
@@ -411,10 +421,10 @@ shared by both places.
    - Speech transcript is finalized (spacing + sentence endings/capitalization)
    - `onRecordingComplete` closure called with temp URL + finalized transcript
 10. `saveVideoEntry(from:transcript:)` called
-   - Creates per-entry video directory in `~/Documents/Freewrite/Videos/[UUID]-[date]/`
-   - Video copied from temp to `~/Documents/Freewrite/Videos/[UUID]-[date]/[UUID]-[date].mov`
-   - Thumbnail generated once and saved to `~/Documents/Freewrite/Videos/[UUID]-[date]/thumbnail.jpg`
-   - Transcript saved to `~/Documents/Freewrite/Videos/[UUID]-[date]/transcript.md` when available
+   - Creates per-entry video directory in `~/Documents/Calli/Videos/[UUID]-[date]/`
+   - Video copied from temp to `~/Documents/Calli/Videos/[UUID]-[date]/[UUID]-[date].mov`
+   - Thumbnail generated once and saved to `~/Documents/Calli/Videos/[UUID]-[date]/thumbnail.jpg`
+   - Transcript saved to `~/Documents/Calli/Videos/[UUID]-[date]/transcript.md` when available
    - Metadata file created: `[UUID]-[date].md` with "Video Entry"
    - Entry added to `entries` array (on main thread), selected immediately, and loaded into the main view
    - Playback starts automatically with audio enabled
@@ -437,14 +447,14 @@ shared by both places.
 On app launch (`onAppear`):
 
 1. `loadExistingEntries()` called
-2. Reads all files from `~/Documents/Freewrite/`
+2. Reads all files from `~/Documents/Calli/`
 3. Filters for canonical `.md` entries and derives expected `.mov` name from each `.md`
 4. For each `.md` file:
    - Extracts UUID and date from filename via regex
    - Checks for corresponding `.mov` in this order:
-     - `~/Documents/Freewrite/Videos/[entry-base]/[entry].mov` (current layout)
-     - `~/Documents/Freewrite/Videos/[entry].mov` (legacy flat layout)
-     - `~/Documents/Freewrite/[entry].mov` (oldest legacy layout)
+     - `~/Documents/Calli/Videos/[entry-base]/[entry].mov` (current layout)
+     - `~/Documents/Calli/Videos/[entry].mov` (legacy flat layout)
+     - `~/Documents/Calli/[entry].mov` (oldest legacy layout)
    - Creates `HumanEntry` with appropriate type
 5. Sorts entries by date (newest first)
 6. Applies launch selection rules in order:
@@ -468,7 +478,7 @@ Text is auto-saved on every change:
 
 ## Permissions
 
-Required entitlements in `freewrite.entitlements`:
+Required entitlements in `Calli.entitlements`:
 
 ```xml
 <key>com.apple.security.app-sandbox</key>
@@ -486,9 +496,9 @@ Required entitlements in `freewrite.entitlements`:
 Privacy usage descriptions (in Xcode project build settings):
 
 ```
-INFOPLIST_KEY_NSCameraUsageDescription = "Freewrite needs camera access to record video entries."
-INFOPLIST_KEY_NSMicrophoneUsageDescription = "Freewrite needs microphone access to record audio with your video entries."
-INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Freewrite uses speech recognition to transcribe your video entries."
+INFOPLIST_KEY_NSCameraUsageDescription = "Calli needs camera access to record video entries."
+INFOPLIST_KEY_NSMicrophoneUsageDescription = "Calli needs microphone access to record audio with your video entries."
+INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Calli uses speech recognition to transcribe your video entries."
 ```
 
 ## Technical Nuances & Implementation Details
@@ -869,8 +879,8 @@ This handles edge cases like February 29th on non-leap years.
 **Available Fonts**: `FontCatalog.choices(bureau:)` lists the named fonts.
 `FontCatalog.registerBundledFonts()` registers the bundled Lato and Source Serif 4
 files at launch (regular for writing, bold so chat replies can show bold text and
-headings); both are under the SIL Open Font License (`freewrite/fonts/OFL.txt`
-and `freewrite/fonts/SourceSerif4-OFL.md`). `availableFonts` (every installed family)
+headings); both are under the SIL Open Font License (`Calli/fonts/OFL.txt`
+and `Calli/fonts/SourceSerif4-OFL.md`). `availableFonts` (every installed family)
 feeds the Random option.
 
 **Random Font Option**:
@@ -1011,23 +1021,31 @@ if session.isRunning {
 Always use absolute paths:
 ```swift
 let documentsDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-    .appendingPathComponent("Freewrite")
+    .appendingPathComponent("Calli")
 let fileURL = documentsDirectory.appendingPathComponent(filename)
 ```
 
 ## Build Configuration
 
-**Scheme**: freewrite
+**Scheme**: Calli
 **Configuration**: Debug or Release
 **Build Command**:
 ```bash
-xcodebuild -project freewrite.xcodeproj -scheme freewrite -configuration Debug build
+xcodebuild -project Calli.xcodeproj -scheme Calli -configuration Debug build
 ```
 
 **Clean Build**:
 ```bash
-xcodebuild -project freewrite.xcodeproj -scheme freewrite -configuration Debug clean build
+xcodebuild -project Calli.xcodeproj -scheme Calli -configuration Debug clean build
 ```
+
+Local Debug builds and tests use ad-hoc signing overrides (see `docs/STORAGE.md`),
+because this Mac has no Apple Development certificate for team `MAK855QGSV`.
+
+**Release build**: `scripts/build-release.sh` builds a Release `Calli.app` signed
+with the Developer ID Application identity and hardened runtime into
+`.build-release/`; `--install` also copies it to `/Applications/Calli.app`.
+It does not notarize yet.
 
 ## Testing Video Feature
 
@@ -1115,7 +1133,7 @@ Enable console output in Xcode to see:
 - Entry creation: "Successfully created video entry"
 - Errors: "Error saving video entry: ..."
 
-Check `~/Documents/Freewrite/` in Finder to verify files are being created.
+Check `~/Documents/Calli/` in Finder to verify files are being created.
 
 ## Code Organization
 
@@ -1136,7 +1154,7 @@ Check `~/Documents/Freewrite/` in Finder to verify files are being created.
 
 ## Summary
 
-Freewrite is a straightforward macOS writing app with video recording capabilities. All data is local, no backend required. The main complexity is in:
+Calli is a straightforward macOS writing app with video recording capabilities. All data is local, no backend required. The main complexity is in:
 
 1. Proper file management and UUID-based naming
 2. Thread-safe array mutations for entries

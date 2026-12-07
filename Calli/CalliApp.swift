@@ -1,6 +1,6 @@
 //
-//  freewriteApp.swift
-//  freewrite
+//  CalliApp.swift
+//  Calli
 //
 //  Created by thorfinn on 2/14/25.
 //
@@ -8,7 +8,7 @@
 import SwiftUI
 
 @main
-struct freewriteApp: App {
+struct CalliApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     init() {
