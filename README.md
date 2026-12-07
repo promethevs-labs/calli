@@ -17,12 +17,12 @@ Calli is a fork of [freewrite](https://github.com/farzaa/freewrite) by Farza Maj
 ## Build
 
 - Clone the repo.
-- Open `freewrite.xcodeproj` in Xcode.
+- Open `Calli.xcodeproj` in Xcode.
 - Click build.
 
 ## Brand
 
-The mark is a single ensō brush stroke in the shape of a C. Logos, lockups, the app icon sizes, colours and usage rules live in [.brand/](.brand/brand.md). The app icon in `freewrite/Assets.xcassets/AppIcon.appiconset` is copied from `.brand/png/app-icon-macos-*.png`.
+The mark is a single ensō brush stroke in the shape of a C. Logos, lockups, the app icon sizes, colours and usage rules live in [.brand/](.brand/brand.md). The app icon in `Calli/Assets.xcassets/AppIcon.appiconset` is copied from `.brand/png/app-icon-macos-*.png`.
 
 ## Credit
 

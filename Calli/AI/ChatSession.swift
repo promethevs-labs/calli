@@ -46,8 +46,8 @@ struct ChatSession: Codable, Equatable, Identifiable {
     }
 }
 
-/// Reads and writes chats under `Freewrite/Chats/<entry name>/`. The entry
-/// loader only looks at `.md` files in the Freewrite folder itself, so these
+/// Reads and writes chats under `Calli/Chats/<entry name>/`. The entry
+/// loader only looks at `.md` files in the Calli folder itself, so these
 /// never show up as entries.
 struct ChatSessionStore {
     let directory: URL

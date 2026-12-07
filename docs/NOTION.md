@@ -6,7 +6,7 @@ them. One separately authorized live run has also passed; see "Live smoke result
 injection; the app does not instantiate the publishing service.
 
 The fixed Blog Posts database and data source identifiers, API version, and
-allowed category names live in `freewrite/Publishing/NotionConfiguration.swift`.
+allowed category names live in `Calli/Publishing/NotionConfiguration.swift`.
 The target uses markdown create and replacement. The separately tested block
 chunker is available for a future explicit fallback integration; automatic append
 fallback would risk duplicating content after partial success.

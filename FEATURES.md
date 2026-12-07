@@ -3,7 +3,7 @@
 ## Current (from the code on main)
 
 - Distraction-free SwiftUI macOS editor with a hidden title bar and a writing canvas that stays mostly empty.
-- Local-first text entries saved as `[UUID]-[yyyy-MM-dd-HH-mm-ss].md` in the app Documents `Freewrite` folder.
+- Local-first text entries saved as `[UUID]-[yyyy-MM-dd-HH-mm-ss].md` in the app Documents `Calli` folder.
 - Autosave roughly once a second, with a new empty text entry created when you open the app and have nothing for today.
 - First-run welcome guide loaded from bundled `default.md` (Farza's freewrite introduction).
 - Timed writing sessions, default 15 minutes, adjustable by scrolling the timer, with bottom chrome fading while the timer runs.
@@ -48,5 +48,4 @@
 ## Later (not scheduled)
 
 - Browser-driver fallback if unofficial Substack routes break.
-- Optional folder rename from `Freewrite` to `Calli`, and a later app display name / bundle id change.
-- Ordinary cleanup of unused leftovers, and any careful fix to the Chat URL or stale welcome-guide guard.
+- Ordinary cleanup of unused leftovers, and any careful fix to the Chat URL.

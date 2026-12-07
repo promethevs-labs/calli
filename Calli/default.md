@@ -1,4 +1,6 @@
-Hi. Welcome to Freewrite :).
+Hi. Welcome to Calli :).
+
+Calli is built on freewrite, the open-source freewriting app Farza made. His guide follows, with a few lines changed where Calli works differently.
 
 Plz read this guide.
 
@@ -117,7 +119,7 @@ It requires 3 permissions: camera, mic, and speech.
 
 What’s nice is that it also creates a transcript. You can use this in your favorite AI to chat further about the video entry just like a freewrite entry. The "Chat" button also works on video entries.
 
-All the video storage + transcription is done locally. Freewrite doesn't have analytics. It doesn't send your stuff anywhere, ever. It never leaves your computer.
+Video files and transcripts are saved locally, but speech recognition may send audio to Apple. Calli doesn't have analytics. When you choose to chat about an entry, the ChatGPT and Claude options open your browser with it, and "Chat here" sends it to the AI provider whose key you saved.
 
 We are fully open-source:
 https://github.com/farzaa/freewrite

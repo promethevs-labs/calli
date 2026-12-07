@@ -6,6 +6,6 @@ enum StorageLocation {
     static func entriesDirectory(
         documentsDirectory: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     ) -> URL {
-        documentsDirectory.appendingPathComponent("Freewrite")
+        documentsDirectory.appendingPathComponent("Calli")
     }
 }

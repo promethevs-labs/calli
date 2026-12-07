@@ -1,7 +1,7 @@
 // Swift 5.0
 //
 //  ContentView.swift
-//  freewrite
+//  Calli
 //
 //  Created by thorfinn on 2/14/25.
 //
@@ -164,11 +164,11 @@ struct ContentView: View {
     private let documentsDirectory: URL = {
         let directory = StorageLocation.entriesDirectory()
         
-        // Create Freewrite directory if it doesn't exist
+        // Create the Calli entries directory if it doesn't exist
         if !FileManager.default.fileExists(atPath: directory.path) {
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                print("Successfully created Freewrite directory")
+                print("Successfully created Calli directory")
             } catch {
                 print("Error creating directory: \(error)")
             }
@@ -184,7 +184,7 @@ struct ContentView: View {
         if !FileManager.default.fileExists(atPath: directory.path) {
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                print("Successfully created Freewrite/Videos directory")
+                print("Successfully created Calli/Videos directory")
             } catch {
                 print("Error creating videos directory: \(error)")
             }
@@ -322,7 +322,7 @@ struct ContentView: View {
             return flatVideosURL
         }
 
-        // Backward compatibility: oldest builds stored videos in root Freewrite folder
+        // Backward compatibility: oldest builds stored videos in the root entries folder
         let rootVideosURL = getDocumentsDirectory().appendingPathComponent(filename)
         if fileManager.fileExists(atPath: rootVideosURL.path) {
             return rootVideosURL
@@ -669,7 +669,7 @@ struct ContentView: View {
             }
 
             // Check if we have only one entry and it's the welcome message
-            let hasOnlyWelcomeEntry = loadedEntries.count == 1 && entriesWithDates.first?.content.contains("Welcome to Freewrite.") == true
+            let hasOnlyWelcomeEntry = loadedEntries.count == 1 && entriesWithDates.first?.content.contains("Welcome to Calli") == true
 
             // Now assign to the state variable
             entries = loadedEntries

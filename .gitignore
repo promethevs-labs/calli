@@ -1,6 +1,6 @@
 //
 //  .gitignore
-//  freewrite
+//  Calli
 //
 //  Created by thorfinn on 4/5/25.
 //
@@ -67,4 +67,5 @@ Icon?
 
 # Local Xcode verification
 .build-dd/
-!freewrite.xcodeproj/xcshareddata/xcschemes/freewrite.xcscheme
+!Calli.xcodeproj/xcshareddata/xcschemes/Calli.xcscheme
+.build-release/
