@@ -1044,8 +1044,11 @@ because this Mac has no Apple Development certificate for team `MAK855QGSV`.
 
 **Release build**: `scripts/build-release.sh` builds a Release `Calli.app` signed
 with the Developer ID Application identity and hardened runtime into
-`.build-release/`; `--install` also copies it to `/Applications/Calli.app`.
-It does not notarize yet.
+`.build-release/`. `--notarize` submits it to Apple, waits, and staples the
+ticket; `--install` then copies it to `/Applications/Calli.app`. Notarization uses
+the team's App Store Connect API key (key ID `P3VHYCSWKN`, shared with
+lagom-studio/off-the-phone) from `~/.appstoreconnect/private_keys/`; the script
+passes only its path and IDs, never its contents.
 
 ## Testing Video Feature
 
