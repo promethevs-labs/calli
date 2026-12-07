@@ -1,12 +1,20 @@
 #!/bin/sh
 # Build a Release Calli.app signed with the Developer ID Application identity.
 #
-#   scripts/build-release.sh            build into .build-release/
-#   scripts/build-release.sh --install  also copy it to /Applications/Calli.app
+#   scripts/build-release.sh                       build into .build-release/
+#   scripts/build-release.sh --notarize            also notarize and staple it
+#   scripts/build-release.sh --notarize --install  then copy it to /Applications
 #
 # CALLI_SIGN_IDENTITY and CALLI_TEAM override the signing identity and team.
-# The result is signed with hardened runtime and a secure timestamp, but it is
-# not notarized, so a copy downloaded on another Mac will be stopped by Gatekeeper.
+# The app is signed with hardened runtime and a secure timestamp. Without
+# --notarize, a copy downloaded on another Mac is stopped by Gatekeeper.
+#
+# Notarization uses the team's App Store Connect API key, the same one
+# lagom-studio/off-the-phone uses for TestFlight. The key file stays at
+# ~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8 and is never read, copied
+# or printed here: this script passes notarytool its path plus the key ID and
+# issuer ID, which are identifiers, not secrets. CALLI_NOTARY_KEY_ID and
+# CALLI_NOTARY_ISSUER override them.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -15,6 +23,24 @@ IDENTITY="${CALLI_SIGN_IDENTITY:-Developer ID Application}"
 TEAM="${CALLI_TEAM:-MAK855QGSV}"
 APP=".build-release/Build/Products/Release/Calli.app"
 BUNDLE_ID="com.promethevslabs.calli"
+NOTARY_KEY_ID="${CALLI_NOTARY_KEY_ID:-P3VHYCSWKN}"
+NOTARY_ISSUER="${CALLI_NOTARY_ISSUER:-91aefe4d-1257-43a8-8376-24943a38a5b0}"
+NOTARY_KEY="$HOME/.appstoreconnect/private_keys/AuthKey_$NOTARY_KEY_ID.p8"
+
+NOTARIZE=0
+INSTALL=0
+for arg in "$@"; do
+    case "$arg" in
+        --notarize) NOTARIZE=1 ;;
+        --install) INSTALL=1 ;;
+        *) echo "Unknown option: $arg" >&2; exit 2 ;;
+    esac
+done
+
+if [ "$NOTARIZE" = 1 ] && [ ! -f "$NOTARY_KEY" ]; then
+    echo "No App Store Connect API key at $NOTARY_KEY" >&2
+    exit 1
+fi
 
 xcodebuild \
     -project Calli.xcodeproj \
@@ -41,7 +67,32 @@ VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/C
 BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")
 echo "Built Calli $VERSION ($BUILD) at $APP"
 
-if [ "${1:-}" = "--install" ]; then
+if [ "$NOTARIZE" = 1 ]; then
+    ZIP=".build-release/Calli-$VERSION-$BUILD.zip"
+    rm -f "$ZIP"
+    ditto -c -k --keepParent "$APP" "$ZIP"
+
+    echo "Submitting to Apple's notary service (usually 1 to 5 minutes)"
+    RESULT=$(xcrun notarytool submit "$ZIP" \
+        --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" \
+        --wait --output-format plist)
+    STATUS=$(printf '%s' "$RESULT" | plutil -extract status raw -o - -)
+    SUBMISSION=$(printf '%s' "$RESULT" | plutil -extract id raw -o - -)
+    echo "Notary status: $STATUS ($SUBMISSION)"
+    if [ "$STATUS" != "Accepted" ]; then
+        xcrun notarytool log "$SUBMISSION" \
+            --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" >&2 || true
+        exit 1
+    fi
+
+    # Stapling attaches Apple's ticket to the app so it opens offline.
+    xcrun stapler staple "$APP"
+    xcrun stapler validate "$APP"
+    spctl --assess --type execute --verbose=2 "$APP"
+    rm -f "$ZIP"
+fi
+
+if [ "$INSTALL" = 1 ]; then
     DEST="/Applications/Calli.app"
     if [ -e "$DEST" ]; then
         EXISTING=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$DEST/Contents/Info.plist" 2>/dev/null || true)
