@@ -11,10 +11,12 @@
 #
 # Notarization uses the team's App Store Connect API key, the same one
 # lagom-studio/off-the-phone uses for TestFlight. The key file stays at
-# ~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8 and is never read, copied
-# or printed here: this script passes notarytool its path plus the key ID and
-# issuer ID, which are identifiers, not secrets. CALLI_NOTARY_KEY_ID and
-# CALLI_NOTARY_ISSUER override them.
+# ~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8 (or under
+# $API_PRIVATE_KEYS_DIR, as for altool) and is never read, copied or printed
+# here: this script passes notarytool its path plus the key ID and issuer ID,
+# which are identifiers, not secrets. CALLI_NOTARY_KEY_ID and
+# CALLI_NOTARY_ISSUER override them. `passkey show asc` lists the keys on this
+# Mac by ID and `passkey doctor` checks their permissions.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -25,7 +27,7 @@ APP=".build-release/Build/Products/Release/Calli.app"
 BUNDLE_ID="com.promethevslabs.calli"
 NOTARY_KEY_ID="${CALLI_NOTARY_KEY_ID:-P3VHYCSWKN}"
 NOTARY_ISSUER="${CALLI_NOTARY_ISSUER:-91aefe4d-1257-43a8-8376-24943a38a5b0}"
-NOTARY_KEY="$HOME/.appstoreconnect/private_keys/AuthKey_$NOTARY_KEY_ID.p8"
+NOTARY_KEY="${API_PRIVATE_KEYS_DIR:-$HOME/.appstoreconnect/private_keys}/AuthKey_$NOTARY_KEY_ID.p8"
 
 NOTARIZE=0
 INSTALL=0
@@ -38,7 +40,7 @@ for arg in "$@"; do
 done
 
 if [ "$NOTARIZE" = 1 ] && [ ! -f "$NOTARY_KEY" ]; then
-    echo "No App Store Connect API key at $NOTARY_KEY" >&2
+    echo "No App Store Connect API key at $NOTARY_KEY (passkey show asc lists the keys found)" >&2
     exit 1
 fi
 

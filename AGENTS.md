@@ -1047,8 +1047,11 @@ with the Developer ID Application identity and hardened runtime into
 `.build-release/`. `--notarize` submits it to Apple, waits, and staples the
 ticket; `--install` then copies it to `/Applications/Calli.app`. Notarization uses
 the team's App Store Connect API key (key ID `P3VHYCSWKN`, shared with
-lagom-studio/off-the-phone) from `~/.appstoreconnect/private_keys/`; the script
-passes only its path and IDs, never its contents.
+lagom-studio/off-the-phone) from `~/.appstoreconnect/private_keys/` (or
+`$API_PRIVATE_KEYS_DIR`); the script passes only its path and IDs, never its
+contents. passkey (formerly credmap) indexes that key: `passkey show asc` lists
+keys by ID and `passkey doctor` flags loose permissions. passkey never stores or
+moves it.
 
 ## Testing Video Feature
 
